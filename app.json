@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "Nestly",
+    "slug": "nestly",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "nestly",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.nestly.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#2C5A49",
+        "foregroundImage": "./assets/icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Nestly uses the camera when you choose to take a photo of something broken or of a bill.",
+          "photosPermission": "Nestly opens your photos when you choose one to add to a report or an expense.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/alert-icon.png",
+          "color": "#2C5A49",
+          "defaultChannel": "visitors"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#EDF2EF",
+          "image": "./assets/icon-foreground.png",
+          "imageWidth": 160
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "ios": {
+      "supportsTablet": true
+    }
+  }
+}

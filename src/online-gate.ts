@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+
+import { alertFlat, answerByPhone, endShift, loadVisits, logVisit, newEntry, numberToCall, recordExit, startShift, takeGuestCode } from '@/data/online-gate';
+import type { Gate, GateWork, Visit } from '@/data/types';
+
+/** While a flat is being asked, the guard is looking at the screen. */
+const ASKING_MS = 3000;
+const QUIET_MS = 15_000;
+
+/** A guard's work on a gate phone that talks to the server. The guard's PIN is asked for again after a restart. */
+export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>): GateWork & { guardId: string | null; leaveGate: () => void } {
+  const [guardId, setGuardId] = useState<string | null>(null);
+  const [visits, setVisits] = useState<Visit[]>([]);
+  const [stale, setStale] = useState(false);
+  /** When the flat was asked, by this phone's clock, so that a clock that runs wrong can't spoil the 60 seconds. */
+  const askedHere = useRef(new Map<string, number>());
+  const seen = useRef(new Set<string>());
+  /** A list asked for before the newest change must not undo it. */
+  const asked = useRef(0);
+  const gateId = gate?.id;
+
+  const read = useCallback(async (guard: string | null) => {
+    if (!gateId || !guard) return;
+    const mine = ++asked.current;
+    try {
+      const next = await loadVisits(gateId, guard);
+      if (mine !== asked.current) return;
+      setStale(false);
+      // Another phone started a shift at this gate.
+      if (!next) return setGuardId(null);
+      setVisits(next.map((v) => ({ ...v, askedAt: askedHere.current.get(v.id) ?? v.askedAt, done: v.done || seen.current.has(v.id) })));
+    } catch {
+      if (mine === asked.current) setStale(true);
+    }
+  }, [gateId]);
+
+  const asking = visits.some((v) => !v.done && !v.answer);
+  useEffect(() => {
+    if (!guardId) return;
+    const timer = setInterval(() => AppState.currentState !== 'background' && read(guardId), asking ? ASKING_MS : QUIET_MS);
+    return () => clearInterval(timer);
+  }, [guardId, asking, read]);
+
+  return useMemo(() => {
+    const change = (id: string, part: Partial<Visit>) => setVisits((all) => all.map((v) => (v.id === id ? { ...v, ...part } : v)));
+    return {
+      guardId,
+      visits,
+      stale,
+      answerOf: (visit) => visit.answer,
+      startShift: async (guard, pin) => {
+        const result = await startShift(guard, pin);
+        if (result === 'ok') {
+          await read(guard);
+          setGuardId(guard);
+        }
+        return result;
+      },
+      endShift: () => {
+        asked.current++;
+        setGuardId(null);
+        setVisits([]);
+        // Without internet the shift stays open on the server until the next one starts.
+        endShift();
+      },
+      leaveGate: () => {
+        asked.current++;
+        setGuardId(null);
+        setVisits([]);
+      },
+      newEntry,
+      askFlat: async (entry, details) => {
+        const askedAt = Date.now();
+        const id = guardId && flatIds[details.flat] ? await logVisit(entry, flatIds[details.flat], details) : null;
+        if (!id || !guardId) return null;
+        alertFlat(id);
+        asked.current++;
+        askedHere.current.set(id, askedAt);
+        setVisits((all) => [...all.filter((v) => v.id !== id), { ...details, id, guardId, code: null, askedAt, answer: null, done: false, leftAt: null }]);
+        return id;
+      },
+      numberToCall,
+      recordCall: async (id, result) => {
+        const saved = await answerByPhone(id, result);
+        if (saved) change(id, { answer: { result, how: 'phone', at: Date.now() } });
+        // Not saved: either there is no internet, or the flat answered in the app while the guard was calling.
+        await read(guardId);
+        return saved;
+      },
+      changeAnswer: async (id, result) => {
+        if (!(await answerByPhone(id, result))) return false;
+        asked.current++;
+        seen.current.delete(id); // The guard must see the new answer too.
+        change(id, { answer: { result, how: 'phone', at: Date.now() }, done: false });
+        return true;
+      },
+      finish: (id) => {
+        seen.current.add(id);
+        change(id, { done: true });
+      },
+      setLeft: async (id, left) => {
+        if (!(await recordExit(id, left))) return false;
+        asked.current++;
+        change(id, { leftAt: left ? Date.now() : null });
+        if (!left) await read(guardId); // They may have dropped off the list.
+        return true;
+      },
+      takeCode: async (code) => {
+        const result = await takeGuestCode(code);
+        if (typeof result === 'object') await read(guardId);
+        return result;
+      },
+    };
+  }, [guardId, visits, stale, flatIds, read]);
+}

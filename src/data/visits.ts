@@ -1,0 +1,47 @@
+import { getFlatReply } from './sample';
+import type { FlatAnswer, Visit } from './types';
+
+/** How long the guard waits for the app before phoning the flat. */
+export const WAIT_SECONDS = 60;
+
+type Details = Pick<Visit, 'flat' | 'reason' | 'name' | 'phone' | 'guardId'>;
+
+/** A new visit. A guest whose code was accepted is already allowed in; anyone else waits for the flat. */
+export function newVisit(visits: Visit[], details: Details, code: string | null = null): Visit {
+  const now = Date.now();
+  return { ...details, id: `v${visits.length + 1}`, code, askedAt: now, answer: code ? { result: 'in', how: 'code', at: now } : null, done: false, leftAt: null };
+}
+
+/** The first answer stands: what is already recorded, or else what the flat has said in the app. */
+export const answerOf = (visit: Visit, now: number) => visit.answer ?? getFlatReply(visit, now);
+
+export const secondsLeft = (visit: Visit, now: number) =>
+  Math.min(WAIT_SECONDS, Math.max(0, WAIT_SECONDS - Math.floor((now - visit.askedAt) / 1000)));
+
+/** Records what the flat said by phone, unless an answer is already there. */
+export const recordCall = (visits: Visit[], id: string, result: FlatAnswer['result'], now: number) =>
+  visits.map((v) => (v.id === id ? { ...v, answer: answerOf(v, now) ?? { result, how: 'phone' as const, at: now } } : v));
+
+/** Longer ago than this, a call is not about a wrong tap. */
+const CHANGE_MS = 30 * 60_000;
+
+/** Visitors whose answer the flat may still change by phone, newest first. A guest with a code was let in by the code. */
+export const canChange = (visits: Visit[], now: number) =>
+  visits.filter((v) => v.done && !v.leftAt && v.answer && v.answer.how !== 'code' && now - v.answer.at < CHANGE_MS).sort((a, b) => b.answer!.at - a.answer!.at);
+
+/** The new answer still has to be seen by the guard. */
+export const changeAnswer = (visits: Visit[], id: string, result: 'in' | 'out', now: number) =>
+  visits.map((v) => (v.id === id && canChange([v], now).length ? { ...v, answer: { result, how: 'phone' as const, at: now }, done: false } : v));
+
+/** The guard has seen the answer. Only then does an allowed visitor count as inside. */
+export const finish = (visits: Visit[], id: string, now: number) =>
+  visits.map((v) => {
+    const answer = answerOf(v, now);
+    return v.id === id && answer ? { ...v, answer, done: true } : v;
+  });
+
+export const setLeft = (visits: Visit[], id: string, leftAt: number | null) => visits.map((v) => (v.id === id ? { ...v, leftAt } : v));
+
+/** Newest first. */
+export const insideNow = (visits: Visit[]) =>
+  visits.filter((v) => v.done && v.answer?.result === 'in' && !v.leftAt).sort((a, b) => (b.answer?.at ?? 0) - (a.answer?.at ?? 0));

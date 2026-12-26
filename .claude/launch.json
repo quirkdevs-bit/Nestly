@@ -1,0 +1,26 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "nestly-web",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "expo",
+        "start",
+        "--web",
+        "--port",
+        "8081"
+      ],
+      "port": 8081
+    },
+    {
+      "name": "nestly-online",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "online"
+      ],
+      "port": 8082
+    }
+  ]
+}

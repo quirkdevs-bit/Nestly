@@ -1,0 +1,987 @@
+// The numbered tests are those of "Data and access rules", under "Tests that must pass".
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { after, test } from 'node:test';
+
+import { emptyProject, makeWorld, people } from './world.mjs';
+
+const w = await makeWorld();
+const { as, call, root, one, at, flat, person, upload, inWorld, ids } = w;
+after(() => w.db.close());
+
+const rule = (name, run) => test(name, inWorld(run));
+const refused = (action, code = /./) => assert.rejects(action, (e) => code.test(e.message) || assert.fail(`refused with "${e.message}"`));
+const count = async (who, table) => (await as(who, `select * from public.${table}`)).length;
+const tables = (await root(`select tablename from pg_tables where schemaname = 'public' order by 1`)).map((r) => r.tablename);
+
+/** December's bills, with the old dues checked first by someone from another flat. */
+async function bill() {
+  await call('bimal', 'check_earlier_due', await flat('A-101'), 250000);
+  return call('bimal', 'send_bills', '2026-12-01', 500000);
+}
+/** Rekha's flat pays and Farida finds it. Returns the payment. */
+async function pay(amount = 500000, reference = null) {
+  const id = await call('rekha', 'report_payment', await flat('A-102'), amount, true, reference);
+  await call('farida', 'check_payment', id, true);
+  return id;
+}
+const startShift = () => call('gate', 'start_shift', w.guard, '1234');
+let entry = 0;
+const visit = async (to = 'A-102', name = 'Arun') => call('gate', 'log_visit', `00000000-0000-4000-8000-${String(++entry).padStart(12, '0')}`, await flat(to), name, '9811111111', 'Repair');
+async function expense(amount = 100000, day = '2026-12-05', file = 'one.jpg') {
+  const photo = `${ids.green}/${file}`;
+  await upload('farida', 'bills', photo);
+  return call('farida', 'add_expense', 'Repairs', '', amount, day, photo);
+}
+/** Something in every table of Green View, so that an empty answer means the rule worked. */
+async function fill() {
+  await bill();
+  await pay();
+  await call('farida', 'set_committee', await person('asha'), true);
+  await call('farida', 'finish_checking');
+  await call('bimal', 'note_reminder', await flat('A-103'));
+  await expense();
+  await call('farida', 'write_opening', 1000);
+  await at('2027-01-03T10:00');
+  const [d] = await call('farida', 'draft_statement').then((r) => [r].flat());
+  await call('farida', 'publish_statement', '2026-12-01', 0, '', Number(d.opening) + Number(d.received) - Number(d.spent));
+  await startShift();
+  await visit();
+  await call('rekha', 'make_guest_code', await flat('A-102'), 'Nilima');
+  await call('rekha', 'report_problem', await flat('A-102'), 'Water', 'flat', '', null);
+  await call('farida', 'send_notice', 'No water on 5 January.');
+  await call('rekha', 'read_notices');
+  await call('farida', 'set_hall', true, 100000);
+  await call('rekha', 'ask_for_hall', await flat('A-102'), '2027-01-20', 'evening', 'Birthday');
+  await call('farida', 'add_safety_item', 'Lift', 'Block A', '2027-03-01');
+  await root(`insert into public.held_credits (society_id, flat_id, payment_id, amount, held_at) select society_id, flat_id, id, 1, private.now() from public.payments limit 1`);
+}
+
+rule('1. Signed out: nothing can be read or called', async () => {
+  await fill();
+  for (const table of tables) {
+    assert.ok(Number(await one(`select count(*) from public.${table} where society_id = $1`.replace('society_id', table === 'societies' ? 'id' : 'society_id'), [ids.green])) > 0, `${table} has something in it`);
+    await refused(as('anon', `select * from public.${table}`), /permission denied/);
+    assert.equal(await count('stranger', table), 0, `${table}, a number on no list`);
+  }
+  await refused(call('anon', 'my_dues'), /permission denied/);
+  assert.deepEqual(await call('stranger', 'my_dues'), []);
+  await refused(call('stranger', 'send_notice', 'Hello'), /not_allowed/);
+});
+
+rule('2. A resident reads only their own flat', async () => {
+  await fill();
+  const own = await flat('A-103');
+  for (const table of ['bills', 'payments', 'receipts', 'visits', 'guest_codes', 'problems', 'hall_bookings']) {
+    const rows = await as('tapan', `select flat_id from public.${table}`);
+    assert.ok(rows.every((r) => r.flat_id === own), table);
+  }
+  assert.equal(await count('tapan', 'bills'), 1);
+  assert.equal(await count('rekha', 'payments'), 1);
+  assert.equal(await count('tapan', 'payments'), 0);
+  for (const table of ['society_setup', 'upi_changes', 'committee_asks', 'earlier_dues', 'held_credits', 'reminders', 'changes', 'guards', 'shifts', 'gates']) assert.equal(await count('rekha', table), 0, table);
+  assert.deepEqual((await as('tapan', 'select name from public.people order by 1')).map((p) => p.name), ['Asha', 'Bimal', 'Farida', 'Tapan']); // Own flat and the committee.
+  assert.equal(await count('tapan', 'sign_ins'), 1);
+  assert.deepEqual(await call('tapan', 'hall_times').then((r) => Object.keys([r].flat()[0])), ['day', 'part', 'state']);
+});
+
+rule('3. Nothing crosses into another society, in any role', async () => {
+  await fill();
+  for (const who of ['other', 'otherResident', 'otherGate']) {
+    for (const table of tables) {
+      const rows = await as(who, `select * from public.${table}`);
+      assert.ok(rows.every((r) => (r.society_id ?? r.id) !== ids.green), `${who}: ${table}`);
+    }
+  }
+  const payment = await one('select id from public.payments limit 1');
+  await refused(call('other', 'check_payment', payment, true), /no_such_payment/);
+  await refused(call('other', 'add_person', 'X', '9812345678', await flat('A-101'), 'owner', true), /no_such_flat/);
+  await refused(call('other', 'end_person', await person('rekha')), /no_such_person/);
+  await refused(call('otherGate', 'start_shift', w.guard, '1234'), /not_allowed/);
+  await refused(call('otherResident', 'report_problem', await flat('A-102'), 'Water', 'flat', ''), /not_allowed/);
+});
+
+rule('4. A resident cannot mark a payment found, or write to any table', async () => {
+  await bill();
+  const id = await call('rekha', 'report_payment', await flat('A-102'), 500000, true);
+  await refused(call('rekha', 'check_payment', id, true), /not_allowed/);
+  for (const who of ['rekha', 'farida', 'gate']) {
+    for (const table of tables) {
+      await refused(as(who, `delete from public.${table}`), /permission denied/);
+      await refused(as(who, `insert into public.${table} default values`), /permission denied/);
+    }
+    await refused(as(who, `update public.payments set state = 'found'`), /permission denied/);
+    await refused(as(who, 'select * from private.guard_pins'), /permission denied/);
+    await refused(as(who, 'select private.write_pin($1, $2)', [w.guard, '9999']), /permission denied/);
+  }
+});
+
+rule('5. Nobody checks a payment from their own flat', async () => {
+  await bill();
+  const id = await call('rekha', 'report_payment', await flat('A-102'), 500000, false);
+  await refused(call('bimal', 'check_payment', id, true), /own_flat/);
+  await refused(call('farida', 'check_earlier_due', await flat('A-101'), 0), /own_flat|already_answered/);
+  await call('farida', 'check_payment', id, true);
+});
+
+rule('6. A gate sees no money, problems or numbers, except one for a waiting visitor', async () => {
+  await fill();
+  for (const table of tables.filter((x) => !['societies', 'flats', 'gates', 'guards', 'shifts', 'visits', 'sign_ins'].includes(x))) assert.equal(await count('gate', table), 0, table);
+  assert.deepEqual((await as('gate', 'select phone from public.sign_ins')).map((s) => s.phone), [`91${people.gate}`]);
+  const id = await visit();
+  assert.equal((await as('gate', 'select * from public.number_to_call($1)', [id]))[0].phone, people.bimal);
+  await call('rekha', 'answer_visit', id, true);
+  assert.deepEqual(await as('gate', 'select * from public.number_to_call($1)', [id]), []);
+});
+
+rule('7. No visit without an open shift', async () => {
+  await refused(visit(), /no_shift/);
+  assert.equal(await call('gate', 'start_shift', w.guard, '0000'), 'wrong');
+  await refused(visit(), /no_shift/);
+  assert.equal(await startShift(), 'ok');
+  const id = await visit();
+  await call('gate', 'end_shift');
+  assert.equal(await count('gate', 'visits'), 0);
+  await refused(call('gate', 'record_exit', id), /no_shift/);
+});
+
+rule('8. After moving out, nothing opens, though the phone is still signed in', async () => {
+  await fill();
+  assert.ok((await count('tapan', 'bills')) > 0);
+  await call('farida', 'end_person', await person('tapan'));
+  for (const table of tables) assert.equal(await count('tapan', table), 0, table);
+  assert.deepEqual(await call('tapan', 'my_dues'), []);
+});
+
+rule('9. A new resident sees only what is unpaid from before', async () => {
+  await fill();
+  await call('tapan', 'report_problem', await flat('A-103'), 'Lights', 'flat', '');
+  await visit('A-103');
+  await call('farida', 'end_person', await person('tapan'));
+  await at('2027-01-10T10:00');
+  await call('farida', 'add_person', 'Newcomer', '9600000001', await flat('A-103'), 'tenant', true);
+  for (const table of ['bills', 'payments', 'receipts', 'visits', 'problems', 'guest_codes']) assert.equal(await count('stranger', table), 0, table);
+  const [dues] = [await call('stranger', 'my_dues')].flat();
+  assert.equal(Number(dues.owed), 500000);
+  assert.equal(dues.payment, null);
+});
+
+rule('A new resident sees the last one’s payment only while it is being checked', async () => {
+  await bill();
+  const id = await call('tapan', 'report_payment', await flat('A-103'), 500000, true);
+  await call('farida', 'end_person', await person('tapan'));
+  await at('2026-12-15T10:00');
+  await call('farida', 'add_person', 'Newcomer', '9600000001', await flat('A-103'), 'tenant', true);
+  const state = async () => (await as('stranger', 'select payment from public.my_dues()'))[0].payment;
+  assert.equal(await state(), 'waiting'); // Or they would pay it twice.
+  assert.equal(await count('stranger', 'payments'), 0);
+  await call('farida', 'check_payment', id, false);
+  assert.equal(await state(), null);
+});
+
+rule('Reading asks the slow question only about a person’s own flats, however many bills there are', async () => {
+  await bill();
+  await root(`insert into public.bills (society_id, flat_id, month, amount, due_by, sent_by, sent_at)
+    select b.society_id, b.flat_id, m::date, b.amount, b.due_by, b.sent_by, b.sent_at from public.bills b, generate_series('2025-01-01'::date, '2026-11-01', interval '1 month') m where b.month is not null`);
+  await root(`set local track_functions = 'all'`);
+  const asked = () => one(`select coalesce(sum(calls), 0)::int from pg_stat_xact_user_functions where schemaname = 'private' and funcname = 'mine'`);
+  const before = await asked();
+  assert.equal(await count('rekha', 'bills'), 24);
+  assert.equal(await count('other', 'bills'), 0);
+  assert.equal((await asked()) - before, 24); // Of 73 bills.
+});
+
+rule('10. Sending a month’s bills twice leaves one for each flat', async () => {
+  assert.equal(await bill(), 3);
+  assert.equal(await call('farida', 'send_bills', '2026-12-01', 500000), 0);
+  assert.equal(Number(await one('select count(*) from public.bills')), 4); // Three flats and one earlier due.
+  await refused(call('farida', 'send_bills', '2027-02-01', 500000), /wrong_month/);
+});
+
+rule('Bills: only for the amount that was looked at, and what is unpaid shows as earlier dues', async () => {
+  await bill();
+  const dues = async (who) => (await as(who, 'select owed::int, earlier::int, month::text from public.my_dues()'))[0];
+  const before = await dues('rekha');
+  assert.deepEqual(before, { owed: 500000, earlier: 0, month: '2026-12-01' });
+  await call('farida', 'set_monthly_amount', 600000);
+  await refused(call('farida', 'send_bills', '2027-01-01', 500000), /amount_changed/);
+  await refused(call('rekha', 'send_bills', '2027-01-01', 600000), /not_allowed/);
+  await refused(call('farida', 'send_bills', '2027-01-01'), /permission denied/); // Not without the amount.
+  assert.deepEqual(await dues('rekha'), before);
+  assert.equal(await call('farida', 'send_bills', '2027-01-01', 600000), 3);
+  assert.deepEqual(await dues('rekha'), { owed: 1100000, earlier: 500000, month: '2027-01-01' });
+  await pay(700000); // The oldest first.
+  assert.deepEqual(await dues('rekha'), { owed: 400000, earlier: 0, month: '2027-01-01' });
+});
+
+rule('11. A reference number and a guest code work once', async () => {
+  await bill();
+  await pay(500000, '6354 1977 6025');
+  await refused(call('tapan', 'report_payment', await flat('A-103'), 500000, true, '635419776025'), /reference_used/);
+  await startShift();
+  const [{ code }] = [await call('rekha', 'make_guest_code', await flat('A-102'), 'Nilima')].flat();
+  const use = async (c) => (await as('gate', 'select result from public.use_guest_code($1)', [c]))[0].result;
+  assert.equal(await use(code), 'in');
+  assert.equal(await use(code), 'used');
+  const [next] = [await call('rekha', 'make_guest_code', await flat('A-102'), 'Farhan')].flat();
+  await at('2026-12-11T10:00');
+  assert.equal(await use(next.code), 'old');
+});
+
+rule('12. Receipts, statements and the record of changes never change', async () => {
+  await fill();
+  for (const table of ['receipts', 'statements', 'changes']) {
+    for (const who of ['rekha', 'farida', 'gate']) await refused(as(who, `delete from public.${table}`), /permission denied/);
+    // Even with the master key.
+    for (const sql of [`delete from public.${table}`, `update public.${table} set society_id = society_id`, `truncate public.${table} cascade`]) {
+      await w.db.exec('savepoint key');
+      await refused(root(sql), /never_changes/);
+      await w.db.exec('rollback to savepoint key');
+    }
+  }
+});
+
+const waitingAsk = () => one(`select id from public.committee_asks where state = 'waiting'`);
+const onCommittee = async (who) => (await as('farida', 'select count(*)::int as n from public.committee_members where person_id = $1 and ended_on is null', [await person(who)]))[0].n === 1;
+/** Farida asks and Bimal, from another flat, agrees. */
+const joins = async (who) => {
+  await call('farida', 'set_committee', await person(who), true);
+  await call('bimal', 'answer_committee', await waitingAsk(), true);
+};
+
+rule('23. Joining the committee needs a yes from a second member, in another flat', async () => {
+  await call('farida', 'set_committee', await person('rekha'), true);
+  await call('farida', 'set_committee', await person('rekha'), true); // Asking twice is asking once.
+  const ask = await waitingAsk();
+  assert.equal(await onCommittee('rekha'), false);
+  await refused(call('farida', 'answer_committee', ask, true), /needs_another_flat/);
+  await refused(call('rekha', 'answer_committee', ask, true), /not_allowed/);
+  await refused(call('other', 'answer_committee', ask, true), /already_answered/);
+  await call('bimal', 'answer_committee', ask, true);
+  assert.equal(await onCommittee('rekha'), true);
+  await refused(call('bimal', 'answer_committee', ask, false), /already_answered/);
+  await call('rekha', 'set_committee', await person('tapan'), true);
+  await refused(call('bimal', 'answer_committee', await waitingAsk(), true), /needs_another_flat/); // Rekha lives with him.
+  await call('farida', 'answer_committee', await waitingAsk(), false);
+  assert.equal(await onCommittee('tapan'), false);
+});
+
+rule('Someone added for the committee waits as a resident', async () => {
+  await call('farida', 'add_person', 'Newcomer', '9600000001', await flat('A-103'), 'owner', true, true);
+  await refused(call('stranger', 'send_notice', 'Hello'), /not_allowed/);
+  await call('bimal', 'answer_committee', await waitingAsk(), true);
+  await call('stranger', 'send_notice', 'Hello');
+});
+
+rule('A request to join ends when either person leaves, the number changes, or it is taken back', async () => {
+  const gone = async (end) => {
+    await w.db.exec('savepoint ask');
+    await call('farida', 'set_committee', await person('tapan'), true);
+    const ask = await waitingAsk();
+    await end();
+    assert.equal(await one('select state from public.committee_asks where id = $1', [ask]), 'withdrawn');
+    await w.db.exec('rollback to savepoint ask');
+  };
+  await gone(async () => call('bimal', 'end_person', await person('tapan')));
+  await gone(async () => call('bimal', 'end_person', await person('farida')));
+  await gone(async () => call('bimal', 'set_committee', await person('farida'), false));
+  await gone(async () => call('farida', 'change_phone', await person('tapan'), '9600000001'));
+  await gone(async () => call('farida', 'set_committee', await person('tapan'), false));
+});
+
+rule('Nobody takes over another committee member’s number', async () => {
+  await refused(call('farida', 'change_phone', await person('bimal'), '9600000001'), /on_committee/);
+  await call('bimal', 'change_phone', await person('bimal'), '9600000001'); // Their own.
+  await call('stranger', 'send_notice', 'Hello');
+});
+
+rule('13. The last committee member stays', async () => {
+  await call('farida', 'set_committee', await person('bimal'), false);
+  await refused(call('farida', 'set_committee', await person('farida'), false), /last_committee_member/);
+  await refused(call('farida', 'end_person', await person('farida')), /last_committee_member/);
+  await refused(call('bimal', 'send_notice', 'Hello'), /not_allowed/); // Access ended at once.
+});
+
+test('14. Vendor links expire', { todo: 'vendor links are not built yet' });
+
+rule('15. A photo opens only for those who may read its record', async () => {
+  await expense();
+  const photos = (who) => as(who, 'select name from storage.objects').then((r) => r.length);
+  assert.deepEqual([await photos('farida'), await photos('asha'), await photos('rekha')], [1, 1, 1]);
+  assert.deepEqual([await photos('tapan'), await photos('other'), await photos('gate'), await photos('stranger')], [0, 0, 0, 0]);
+  await refused(upload('rekha', 'bills', `${ids.green}/two.jpg`), /row-level security/);
+  await refused(upload('other', 'bills', `${ids.green}/two.jpg`), /row-level security/);
+  await refused(call('farida', 'add_expense', 'Repairs', '', 100, '2026-12-05', `${ids.lake}/x.jpg`), /no_photo/);
+  const own = `${ids.green}/${await flat('A-102')}/leak.jpg`;
+  await upload('rekha', 'problems', own);
+  await call('rekha', 'report_problem', await flat('A-102'), 'Water', 'flat', '', own);
+  assert.equal(await photos('tapan'), 0);
+  assert.equal(await photos('rekha'), 2);
+  await refused(upload('rekha', 'problems', `${ids.green}/${await flat('A-103')}/x.jpg`), /row-level security/);
+});
+
+test('16. The Nestly team sees nothing unless support is on', { todo: 'support visits are not built yet; until then only the master key can read, and nobody uses it by hand' });
+
+rule('17. Every table is closed, and every action is on purpose', async () => {
+  const open = await root(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm') and not c.relrowsecurity`);
+  assert.deepEqual(open, []);
+  const grants = await root(`select table_name, grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and (grantee in ('anon', 'PUBLIC') or (grantee = 'authenticated' and privilege_type <> 'SELECT'))`);
+  assert.deepEqual(grants, []);
+  const functions = await root(`select p.oid::regprocedure::text as name, prosecdef, proconfig::text as config, has_function_privilege('anon', p.oid, 'execute') as anon,
+    has_function_privilege('authenticated', p.oid, 'execute') as signed_in, nspname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where nspname in ('public', 'private')`);
+  assert.ok(functions.length > 60);
+  for (const f of functions) {
+    assert.equal(f.anon, false, `${f.name} is closed to anyone signed out`);
+    if (!f.name.startsWith('private.now')) assert.match(f.config ?? '', /search_path=/, `${f.name} fixes its search path`);
+  }
+  assert.deepEqual(functions.filter((f) => f.nspname === 'public' && !f.signed_in).map((f) => f.name), ['hand_over_society(jsonb)', 'send_bills(date)', 'take_alerts(uuid)', 'drop_alert_phones(text[])', 'take_news_alerts(text,uuid)']);
+  await root('create table public.forgotten (id int)');
+  assert.equal(await one(`select has_table_privilege('authenticated', 'public.forgotten', 'select')`), false);
+});
+
+rule('18. Nobody confirms a UPI ID they, or their flat, wrote', async () => {
+  await call('farida', 'write_upi', 'new@okbank');
+  const id = await one(`select id from public.upi_changes where state = 'waiting'`);
+  await refused(call('farida', 'answer_upi', id, true), /needs_another_flat/);
+  await joins('rekha');
+  assert.equal((await as('tapan', 'select upi_id from public.society_settings'))[0].upi_id, 'society@okbank');
+  await call('rekha', 'answer_upi', id, true);
+  assert.equal((await as('tapan', 'select upi_id from public.society_settings'))[0].upi_id, 'new@okbank');
+  await call('rekha', 'write_upi', 'third@okbank');
+  await refused(call('bimal', 'answer_upi', await one(`select id from public.upi_changes where state = 'waiting'`), true), /needs_another_flat/); // Same flat as Rekha.
+});
+
+rule('19. The committee gets daily counts, never a visit', async () => {
+  await startShift();
+  await visit('A-102');
+  await visit('A-103');
+  assert.equal(await count('farida', 'visits'), 0);
+  assert.equal((await as('farida', `select * from public.changes where record = 'visits'`)).length, 0);
+  assert.deepEqual((await as('farida', `select visits::int from public.visit_counts('2026-12-01', '2026-12-31')`)), [{ visits: 2 }]);
+  assert.deepEqual(await call('rekha', 'visit_counts', '2026-12-01', '2026-12-31'), []);
+  assert.equal(await count('bimal', 'visits'), 1); // Their own flat's, as a resident.
+  assert.equal(await count('asha', 'visits'), 0); // An owner elsewhere does not see a tenant's visitors.
+});
+
+rule('20. Paying too much becomes credit, and comes off the next bill', async () => {
+  await bill();
+  await pay(600000);
+  const dues = async () => Object.fromEntries((await as('rekha', 'select owed::int, credit::int from public.my_dues()')).flatMap(Object.entries));
+  assert.deepEqual(await dues(), { owed: 0, credit: 100000 });
+  await call('farida', 'send_bills', '2027-01-01', 500000);
+  assert.deepEqual(await dues(), { owed: 400000, credit: 0 });
+});
+
+rule('21. No bills while earlier dues are unchecked', async () => {
+  await refused(call('bimal', 'send_bills', '2026-12-01', 500000), /dues_not_checked/);
+  assert.equal(await bill(), 3);
+});
+
+// Beyond the list ------------------------------------------------------------
+
+rule('Before a society opens, only its first person can come in', async () => {
+  await w.db.query('select public.hand_over_society($1)', [{ name: 'New', monthly_amount: 100, first_phone: '9600000001', flats: ['A-1', 'A-2'], people: [
+    { name: 'First', phone: '9600000001', flat: 'A-1', kind: 'owner' }, { name: 'Second', phone: '9600000002', flat: 'A-2', kind: 'owner' }] }]);
+  assert.equal(await count('stranger', 'people'), 2);
+  await refused(call('stranger', 'open_society'), /not_checked/);
+  await call('stranger', 'confirm_flats');
+  await call('stranger', 'confirm_people');
+  await refused(call('stranger', 'open_society'), /no_upi/);
+  await call('stranger', 'write_upi', 'new@okbank');
+  await refused(call('stranger', 'open_society'), /needs_two_flats/);
+  await call('stranger', 'set_committee', await one(`select person_id from public.sign_ins where phone = '919600000002'`), true);
+  await refused(call('stranger', 'open_society'), /not_checked/); // The list changed, so it is checked again.
+  await refused(as('farida', 'select public.hand_over_society($1)', ['{}']), /permission denied/);
+});
+
+rule('Receipts wait for Undo to close, and are numbered in order', async () => {
+  await bill();
+  const first = await pay();
+  assert.equal(await count('rekha', 'receipts'), 0);
+  await call('farida', 'undo_check', first);
+  await call('farida', 'check_payment', first, true, 400000); // What reached the bank.
+  const second = await call('tapan', 'report_payment', await flat('A-103'), 500000, true);
+  await at('2026-12-10T10:01');
+  await call('farida', 'check_payment', second, true);
+  await refused(call('farida', 'undo_check', first), /too_late/);
+  assert.deepEqual(await as('rekha', 'select number, amount::int from public.receipts'), [{ number: 1, amount: 400000 }]);
+  assert.equal(await count('tapan', 'receipts'), 0);
+  await at('2026-12-10T10:07');
+  await call('tapan', 'my_dues');
+  assert.deepEqual(await as('tapan', 'select number from public.receipts'), [{ number: 2 }]);
+  await refused(call('farida', 'undo_check', second), /too_late/);
+});
+
+rule('A payment not found: the flat answers, and a wrong answer is corrected without erasing it', async () => {
+  await bill();
+  const a102 = await flat('A-102');
+  const dues = async () => (await as('rekha', 'select owed::int, payment from public.my_dues()'))[0];
+  const id = await call('rekha', 'report_payment', a102, 500000, true, 'ABC1');
+  await refused(call('rekha', 'report_payment', a102, 500000, true), /already_reported/);
+  await call('farida', 'check_payment', id, false);
+  assert.deepEqual(await dues(), { owed: 500000, payment: 'missing' });
+  await call('rekha', 'report_payment', a102, 500000, true, 'ABC1'); // The same payment, reported again.
+  assert.equal((await dues()).payment, 'waiting');
+  const again = await one(`select id from public.payments where state = 'waiting'`);
+  await at('2026-12-10T10:01');
+  await call('farida', 'check_payment', again, true);
+  await call('farida', 'finish_checking');
+  assert.equal((await dues()).owed, 0);
+  await at('2026-12-12T10:00');
+  await refused(call('bimal', 'correct_payment', again), /own_flat/);
+  await call('farida', 'correct_payment', again);
+  assert.deepEqual(await dues(), { owed: 500000, payment: 'missing' });
+  await refused(call('farida', 'correct_payment', again), /no_such_payment/);
+  assert.equal(await count('farida', 'payments'), 3);
+  assert.equal(await count('rekha', 'receipts'), 1);
+});
+
+rule('Accounts: owners and the people they live with see them, tenants only if the society says so', async () => {
+  await expense();
+  assert.deepEqual([await count('asha', 'expenses'), await count('rekha', 'expenses'), await count('tapan', 'expenses')], [1, 1, 0]);
+  assert.deepEqual(await call('tapan', 'month_totals', '2026-12-01'), []);
+  await call('farida', 'set_tenants_see_accounts', true);
+  assert.equal(await count('tapan', 'expenses'), 1);
+});
+
+/** What a flat owes (above zero) or has as credit (below), and what is held for people who left it. */
+const standing = async (name) => {
+  const f = await flat(name);
+  const [d] = await as('farida', 'select (owed - credit)::int as n from public.society_dues() where flat_id = $1', [f]);
+  const held = await as('farida', 'select amount::int from public.held_credits where flat_id = $1 order by held_at', [f]);
+  return [d.n, ...held.map((h) => h.amount)];
+};
+const tapanPays = async (amount) => call('tapan', 'report_payment', await flat('A-103'), amount, true);
+const leaves = async (who) => call('farida', 'end_person', await person(who));
+const newcomer = async (name = 'A-103') => call('farida', 'add_person', 'Newcomer', '9600000001', await flat(name), 'tenant', true);
+const newcomerOwes = async () => (await as('stranger', 'select owed::int, credit::int from public.my_dues()'))[0];
+
+rule('22. Credit stays with whoever paid it, never with the next resident', async () => {
+  await bill();
+  await call('farida', 'check_payment', await tapanPays(600000), true);
+  assert.deepEqual(await standing('A-103'), [-100000]);
+  await leaves('tapan'); // Asha still owns the flat, but did not pay this.
+  assert.equal((await as('farida', 'select phone from public.held_credits'))[0].phone, `91${people.tapan}`); // To pay them back.
+  assert.deepEqual(await standing('A-103'), [0, 100000]);
+  await at('2026-12-15T10:00');
+  await newcomer();
+  assert.deepEqual(await newcomerOwes(), { owed: 0, credit: 0 });
+  await call('farida', 'send_bills', '2027-01-01', 500000);
+  assert.deepEqual(await newcomerOwes(), { owed: 500000, credit: 0 });
+  assert.equal(await count('stranger', 'held_credits'), 0);
+  assert.equal(Number((await as('farida', 'select credit_left from public.receipts'))[0].credit_left), 100000);
+});
+
+rule('Credit is held too when the next resident is added first', async () => {
+  await bill();
+  await call('farida', 'check_payment', await tapanPays(600000), true);
+  await at('2026-12-15T10:00');
+  await newcomer();
+  await leaves('tapan');
+  assert.deepEqual(await standing('A-103'), [0, 100000]);
+});
+
+rule('Credit stays with the flat while someone who lived there then, or who paid it, is still there', async () => {
+  await bill();
+  await pay(600000); // Rekha pays, Bimal lives there too.
+  await leaves('rekha');
+  assert.deepEqual(await standing('A-102'), [-100000]);
+  await leaves('bimal');
+  assert.deepEqual(await standing('A-102'), [0, 100000]);
+  await call('farida', 'check_payment', await call('asha', 'report_payment', await flat('A-103'), 600000, true), true);
+  await leaves('tapan');
+  assert.deepEqual(await standing('A-103'), [-100000]);
+});
+
+rule('Only what is left over is held, and unpaid bills stay with the flat', async () => {
+  await bill();
+  await leaves('tapan');
+  assert.deepEqual(await standing('A-103'), [500000]);
+  await call('farida', 'check_payment', await call('asha', 'report_payment', await flat('A-103'), 800000, true), true);
+  await leaves('asha');
+  assert.deepEqual(await standing('A-103'), [0, 300000]);
+});
+
+rule('When two people paid, the credit belongs to the later payment', async () => {
+  await bill();
+  await call('farida', 'check_payment', await tapanPays(500000), true);
+  await call('farida', 'send_bills', '2027-01-01', 500000);
+  await at('2026-12-11T10:00');
+  await call('farida', 'check_payment', await call('asha', 'report_payment', await flat('A-103'), 600000, true), true);
+  await leaves('tapan');
+  assert.deepEqual(await standing('A-103'), [-100000]); // Asha paid it, and is still the owner.
+});
+
+rule('A payment found after they left: only bills from their time come off it', async () => {
+  await bill();
+  const id = await tapanPays(600000);
+  await leaves('tapan');
+  await at('2026-12-15T10:00');
+  await newcomer();
+  await call('farida', 'send_bills', '2027-01-01', 500000);
+  assert.deepEqual(await standing('A-103'), [1000000]);
+  await call('farida', 'check_payment', id, true);
+  assert.deepEqual(await standing('A-103'), [500000, 100000]);
+  await call('farida', 'undo_check', id);
+  assert.deepEqual(await standing('A-103'), [1000000]);
+  await call('farida', 'check_payment', id, true, 550000);
+  await call('farida', 'finish_checking');
+  assert.deepEqual(await standing('A-103'), [500000, 50000]);
+  await call('farida', 'correct_payment', id); // It never came.
+  assert.deepEqual(await standing('A-103'), [1000000]);
+  await call('farida', 'correct_payment', await one('select id from public.payments where corrects = $1', [id]), 600000); // It did after all.
+  assert.deepEqual(await standing('A-103'), [500000, 100000]);
+});
+
+rule('Held credit is paid back once, by another flat, and shows in the accounts', async () => {
+  await bill();
+  const id = await tapanPays(600000);
+  await call('farida', 'check_payment', id, true);
+  await call('farida', 'write_opening', 1000000);
+  await leaves('tapan');
+  const held = await one('select id from public.held_credits');
+  await refused(call('rekha', 'pay_back_credit', held, '2026-12-10'), /not_allowed/);
+  await refused(call('other', 'pay_back_credit', held, '2026-12-10'), /already_answered/);
+  await refused(call('farida', 'pay_back_credit', held, '2026-12-11'), /wrong_day/);
+  await refused(call('farida', 'pay_back_credit', held, '2026-12-09'), /wrong_day/);
+  await joins('asha');
+  await refused(call('asha', 'pay_back_credit', held, '2026-12-10'), /own_flat/);
+  await call('farida', 'pay_back_credit', held, '2026-12-10');
+  await refused(call('farida', 'pay_back_credit', held, '2026-12-10'), /already_answered/);
+  await refused(call('farida', 'undo_check', id), /already_paid_back/);
+  await refused(call('farida', 'correct_payment', id), /already_paid_back/);
+  assert.deepEqual(await standing('A-103'), [0, 100000]); // The flat gets nothing back.
+  assert.deepEqual(await as('farida', `select received::int, spent::int from public.month_totals('2026-12-01')`), [{ received: 600000, spent: 100000 }]);
+  assert.deepEqual((await as('farida', 'select kinds from public.draft_statement()'))[0].kinds, [{ kind: 'Credit paid back', amount: 100000 }]);
+  await refused(call('other', 'undo_pay_back', held), /already_answered/);
+  await call('farida', 'undo_pay_back', held);
+  await refused(call('farida', 'undo_pay_back', held), /already_answered/);
+  assert.equal((await as('farida', `select spent::int from public.month_totals('2026-12-01')`))[0].spent, 0);
+});
+
+rule('A home listed wrongly is corrected, which changes who sees the accounts at once', async () => {
+  await expense();
+  const a103 = await flat('A-103');
+  const tapan = await person('tapan');
+  await refused(call('tapan', 'set_home_kind', tapan, a103, 'owner'), /not_allowed/);
+  await refused(call('other', 'set_home_kind', tapan, a103, 'owner'), /no_such_person/);
+  await refused(call('farida', 'set_home_kind', tapan, await flat('A-101'), 'owner'), /not_there/);
+  await refused(call('farida', 'set_home_kind', tapan, a103, 'guest'), /residences/);
+  assert.equal(await count('tapan', 'expenses'), 0);
+  await call('farida', 'set_home_kind', tapan, a103, 'owner');
+  assert.equal(await count('tapan', 'expenses'), 1);
+  assert.equal((await as('farida', `select * from public.changes where record = 'residences' and action = 'update'`)).length, 1);
+});
+
+rule('Expenses: plumbing and gardening too, and one without a bill, but never with another society’s photo', async () => {
+  await refused(call('rekha', 'add_expense', 'Plumbing', '', 200000, '2026-12-05', null), /not_allowed/);
+  await call('farida', 'add_expense', 'Plumbing', '', 200000, '2026-12-05', null);
+  await call('farida', 'add_expense', 'Gardening', '', 100000, '2026-12-06', null);
+  await refused(call('farida', 'add_expense', 'Gifts', '', 100, '2026-12-06', null), /expenses_kind_check/);
+  await refused(call('farida', 'add_expense', 'Plumbing', '', 100, '2026-12-06', `${ids.lake}/x.jpg`), /no_photo/);
+  assert.deepEqual(await as('asha', 'select kind, bill_photo from public.expenses order by paid_on'), [{ kind: 'Plumbing', bill_photo: null }, { kind: 'Gardening', bill_photo: null }]);
+  assert.equal(Number((await call('asha', 'month_totals', '2026-12-01').then((r) => [r].flat()))[0].spent), 300000);
+});
+
+rule('Statements: in order, after the month ends, only with the figure that was compared, and late changes go into the next', async () => {
+  await bill();
+  await pay();
+  await call('farida', 'write_opening', 1000000);
+  const id = await expense(200000);
+  const publish = (month, closing, other = 0, words = '') => call('farida', 'publish_statement', month, other, words, closing);
+  await refused(publish('2026-12-01', 1300000), /wrong_month/);
+  await at('2027-01-02T10:00');
+  await refused(publish('2026-12-01', 1299999), /figures_changed/);
+  await refused(call('rekha', 'publish_statement', '2026-12-01', 0, '', 1300000), /not_allowed/);
+  await publish('2026-12-01', 1320000, 20000, 'Bank interest');
+  await refused(call('farida', 'write_opening', 5), /already_published/);
+  await call('bimal', 'cancel_expense', id, 'It was added twice');
+  await at('2027-02-02T10:00');
+  await publish('2027-01-01', 1520000);
+  assert.deepEqual(await as('asha', 'select closing::int, correction::int from public.statements order by month'), [{ closing: 1320000, correction: 0 }, { closing: 1520000, correction: 200000 }]);
+});
+
+rule('A visitor: the first answer stands, the phone waits 60 seconds, and sending twice makes one visit', async () => {
+  await startShift();
+  const id = await visit();
+  const same = '00000000-0000-4000-8000-999999999999';
+  const twice = async () => call('gate', 'log_visit', same, await flat('A-103'), 'Dipak', '9811111111', 'Cab');
+  assert.equal(await twice(), await twice());
+  await refused(call('gate', 'answer_by_phone', id, 'in'), /too_early/);
+  await refused(call('tapan', 'answer_visit', id, true), /not_allowed/);
+  await refused(call('asha', 'answer_visit', await twice(), true), /not_allowed/); // Does not live there.
+  assert.equal(await call('rekha', 'answer_visit', id, false), 'out');
+  assert.equal(await call('bimal', 'answer_visit', id, true), 'out');
+  await call('gate', 'answer_by_phone', id, 'in'); // The flat called to change it.
+  await call('gate', 'record_exit', id);
+  await at('2026-12-10T10:02');
+  await call('gate', 'answer_by_phone', await twice(), 'none');
+  await at('2026-12-12T10:00');
+  assert.equal(await count('gate', 'visits'), 0); // Left, and more than 24 hours ago.
+});
+
+rule('Five wrong PINs or codes lock, and the count of tries is kept', async () => {
+  const pin = (p) => call('gate', 'start_shift', w.guard, p);
+  for (let i = 0; i < 4; i++) assert.equal(await pin('0000'), 'wrong');
+  assert.equal(await pin('0000'), 'locked');
+  assert.equal(await pin('1234'), 'locked');
+  await at('2026-12-10T10:16');
+  assert.equal(await pin('1234'), 'ok');
+  const use = async (c) => (await as('gate', 'select result from public.use_guest_code($1)', [c]))[0].result;
+  const [{ code }] = [await call('rekha', 'make_guest_code', await flat('A-102'), 'Nilima')].flat();
+  for (let i = 0; i < 4; i++) assert.equal(await use('000000'), 'wrong');
+  assert.equal(await use('000000'), 'wrong');
+  assert.equal(await use(code), 'locked');
+  await at('2026-12-10T10:22');
+  assert.equal(await use(code), 'in');
+  await call('farida', 'reset_pin', w.guard, '4321');
+  assert.equal(await pin('1234'), 'wrong');
+  assert.equal(JSON.stringify(await as('farida', 'select * from public.changes')).includes('$2'), false); // No scrambled PIN in the record.
+});
+
+rule('A changed number closes the old phone at once, and one number is one person', async () => {
+  await refused(call('farida', 'add_person', 'X', people.otherResident, await flat('A-101'), 'owner', true), /phone_taken/);
+  await call('farida', 'change_phone', await person('rekha'), '9600000001');
+  assert.equal(await count('rekha', 'people'), 0);
+  assert.ok((await count('stranger', 'people')) > 0);
+});
+
+rule('Broken things: who may say what, and undo', async () => {
+  const id = await call('rekha', 'report_problem', await flat('A-102'), 'Water', 'flat', '');
+  await refused(call('rekha', 'report_problem', await flat('A-102'), 'Water', 'shared', ' '), /problems/);
+  await refused(call('tapan', 'answer_problem', id, 'fixed'), /not_allowed/);
+  await refused(call('rekha', 'answer_problem', id, 'coming'), /already_answered/);
+  await call('farida', 'answer_problem', id, 'coming');
+  await call('farida', 'answer_problem', id, 'fixed');
+  await refused(call('farida', 'answer_problem', id, 'again'), /already_answered/);
+  await refused(call('bimal', 'undo_problem_answer', id), /too_late/);
+  await call('farida', 'undo_problem_answer', id);
+  await call('rekha', 'answer_problem', id, 'fixed');
+  await call('rekha', 'answer_problem', id, 'again');
+  assert.equal(await count('rekha', 'problem_steps'), 5);
+});
+
+rule('The hall: off until turned on, one request for a time, never answered by the same flat', async () => {
+  const ask = async (who, home, day, part) => call(who, 'ask_for_hall', await flat(home), day, part, 'Birthday');
+  await refused(ask('rekha', 'A-102', '2026-12-20', 'evening'), /not_turned_on/);
+  await call('farida', 'set_hall', true, 100000);
+  const id = await ask('rekha', 'A-102', '2026-12-20', 'evening');
+  await refused(ask('tapan', 'A-103', '2026-12-20', 'whole'), /taken/);
+  await ask('tapan', 'A-103', '2026-12-20', 'morning');
+  await refused(ask('tapan', 'A-103', '2026-12-09', 'morning'), /wrong_day/);
+  await refused(ask('tapan', 'A-103', '2027-03-01', 'morning'), /wrong_day/);
+  await refused(call('bimal', 'answer_hall', id, true), /own_flat/);
+  await call('farida', 'answer_hall', id, false);
+  await ask('tapan', 'A-103', '2026-12-20', 'evening');
+});
+
+rule('Every change to money and people is on record, with who made it', async () => {
+  await bill();
+  await pay();
+  const [found] = await as('bimal', `select person_id, old ->> 'state' as was, new ->> 'state' as now from public.changes where record = 'payments' and action = 'update'`);
+  assert.deepEqual(found, { person_id: await person('farida'), was: 'waiting', now: 'found' });
+  assert.equal(await count('rekha', 'changes'), 0);
+});
+
+rule('A number on no list gets no account', async () => {
+  const ask = (phone) => one('select private.before_user_created($1)', [{ user: { phone } }]);
+  assert.deepEqual(await ask(`91${people.rekha}`), {});
+  assert.equal((await ask('919611111111')).error.http_code, 403);
+  assert.equal((await ask('')).error.http_code, 403);
+});
+
+// Every refusal an action can give -------------------------------------------
+
+const handOver = (change) => root('select public.hand_over_society($1)', [{ name: 'New', monthly_amount: 100, first_phone: '9600000001', flats: ['A-1', 'A-2'],
+  people: [{ name: 'First', phone: '9600000001', flat: 'A-1', kind: 'owner' }, { name: 'Second', phone: '9600000002', flat: 'A-2', kind: 'owner' }], ...change }]);
+const inStep = async (run) => {
+  await w.db.exec('savepoint own');
+  try {
+    await run();
+  } finally {
+    await w.db.exec('rollback to savepoint own');
+  }
+};
+
+rule('A society is handed over whole, and is not used before it opens', async () => {
+  await inStep(() => refused(handOver({ first_phone: '9600000009' }), /no_first_person/));
+  await inStep(() => refused(handOver({ people: [{ name: 'First', phone: '9600000001', flat: 'B-9', kind: 'owner' }] }), /no_such_flat/));
+  await inStep(() => refused(handOver({ earlier_dues: [{ flat: 'B-9', amount: 1 }] }), /no_such_flat/));
+  await handOver({});
+  const me = await one(`select person_id from public.sign_ins where phone = '919600000001'`);
+  const second = await one(`select person_id from public.sign_ins where phone = '919600000002'`);
+  await call('stranger', 'change_phone', second, '9600000003'); // Before opening, the first person corrects the whole list.
+  await call('stranger', 'set_committee', second, true);
+  await call('stranger', 'change_phone', second, '9600000002');
+  await refused(call('stranger', 'set_committee', me, false), /first_person_stays/);
+  await refused(call('stranger', 'end_person', me), /first_person_stays/);
+  await refused(call('stranger', 'send_bills', '2026-12-01', 100), /not_open/);
+  // Everything the app reads when it opens works before there is anything to read.
+  assert.deepEqual(await as('stranger', 'select * from public.draft_statement()'), []);
+  assert.equal((await as('stranger', 'select * from public.my_dues()')).length, 1);
+  assert.equal((await as('stranger', 'select * from public.society_dues()')).length, 2);
+  await as('stranger', `select * from public.month_totals('2026-12-01')`);
+  await as('stranger', 'select * from public.contacts()');
+  const checked = () => one(`select people_checked from public.society_setup where first_person = $1`, [me]);
+  for (const change of [() => call('stranger', 'add_guard', 'Omar', '1234'), async () => call('stranger', 'end_guard', await one(`select id from public.guards where name = 'Omar'`))]) {
+    await call('stranger', 'confirm_people');
+    assert.equal(await checked(), true);
+    await change();
+    assert.equal(await checked(), false); // Guards are on the list too.
+  }
+});
+
+rule('People and guards: numbers, PINs and homes are checked', async () => {
+  const a101 = await flat('A-101');
+  await refused(call('farida', 'add_person', 'X', '12345', a101, 'owner', true), /wrong_phone/);
+  await refused(call('farida', 'add_home', await person('farida'), a101, 'owner', true), /already_there/);
+  await call('farida', 'add_home', await person('farida'), await flat('A-103'), 'owner', false);
+  assert.equal((await as('farida', 'select * from public.my_dues()')).length, 2);
+  await refused(call('farida', 'add_guard', 'Bikram', '12'), /wrong_pin/);
+  await refused(call('other', 'reset_pin', w.guard, '1111'), /no_such_guard/);
+  await startShift();
+  await call('farida', 'end_guard', w.guard);
+  await refused(visit(), /no_shift/); // The shift ended with the guard.
+  await refused(call('farida', 'reset_pin', w.guard, '1111'), /no_such_guard/);
+});
+
+rule('Bills wait for a confirmed UPI ID, and an answer is given once', async () => {
+  await call('farida', 'write_upi', 'new@okbank');
+  const id = await one(`select id from public.upi_changes where state = 'waiting'`);
+  await call('bimal', 'answer_upi', id, false);
+  await refused(call('bimal', 'answer_upi', id, true), /already_answered/);
+  await root('update public.society_settings set upi_id = null where society_id = $1', [ids.green]);
+  await call('bimal', 'check_earlier_due', await flat('A-101'), 0);
+  await refused(call('bimal', 'send_bills', '2026-12-01', 500000), /no_upi/);
+  await refused(call('bimal', 'check_earlier_due', await flat('A-101'), 5), /already_answered/);
+});
+
+rule('An answer about an old due can be taken back by whoever gave it, until bills go out', async () => {
+  const a101 = await flat('A-101');
+  await call('bimal', 'check_earlier_due', a101, 100);
+  await refused(call('rekha', 'undo_earlier_due', a101, 250000), /not_allowed/);
+  await refused(call('farida', 'undo_earlier_due', a101, 250000), /own_flat/);
+  await joins('rekha');
+  await refused(call('rekha', 'undo_earlier_due', a101, 250000), /already_answered/); // Not theirs.
+  await call('bimal', 'undo_earlier_due', a101, 250000);
+  await refused(call('bimal', 'send_bills', '2026-12-01', 500000), /dues_not_checked/);
+  await bill();
+  await refused(call('bimal', 'undo_earlier_due', a101, 0), /already_answered/);
+});
+
+rule('Earlier dues of your own flat are for someone else to check', () => flat('A-101').then((f) => refused(call('farida', 'check_earlier_due', f, 0), /own_flat/)));
+
+rule('Payments are reported by the flat, when something is due, and answered once', async () => {
+  const a102 = await flat('A-102');
+  await refused(call('rekha', 'report_payment', a102, 500000, true), /nothing_due/);
+  await refused(call('farida', 'note_reminder', a102), /nothing_to_remind/);
+  await bill();
+  await refused(call('tapan', 'report_payment', a102, 500000, true), /not_allowed/);
+  await refused(call('tapan', 'accept_missing', a102), /not_allowed/);
+  const id = await call('rekha', 'report_payment', a102, 500000, true);
+  await refused(call('farida', 'note_reminder', a102), /nothing_to_remind/);
+  await call('farida', 'check_payment', id, false);
+  await refused(call('farida', 'check_payment', id, true), /already_answered/);
+  await call('rekha', 'accept_missing', a102);
+  await call('farida', 'note_reminder', a102);
+});
+
+rule('Expenses: a day in the last three months, and cancelled once', async () => {
+  await refused(expense(100, '2026-12-11', 'a.jpg'), /wrong_day/);
+  await refused(expense(100, '2026-09-30', 'b.jpg'), /wrong_day/);
+  const id = await expense(100, '2026-10-01', 'c.jpg');
+  await call('farida', 'cancel_expense', id, 'It was added twice');
+  await refused(call('bimal', 'cancel_expense', id, 'The amount was wrong'), /already_answered/);
+});
+
+rule('The gate: real numbers, its own visitors, and codes only from people who live there', async () => {
+  await startShift();
+  await refused(call('gate', 'log_visit', '00000000-0000-4000-8000-777777777777', await flat('A-102'), 'Arun', '123', 'Guest'), /wrong_phone/);
+  const none = '00000000-0000-4000-8000-000000000000';
+  await refused(call('gate', 'answer_by_phone', none, 'in'), /no_such_visit/);
+  const id = await visit();
+  await refused(call('gate', 'record_exit', id), /no_such_visit/); // Not let in yet.
+  await refused(call('asha', 'make_guest_code', await flat('A-103'), 'Nilima'), /not_allowed/);
+  await refused(call('rekha', 'make_guest_code', await flat('A-103'), 'Nilima'), /not_allowed/);
+  const [made] = [await call('rekha', 'make_guest_code', await flat('A-102'), 'Nilima')].flat();
+  await refused(call('tapan', 'cancel_guest_code', made.id), /too_late/);
+  await call('bimal', 'cancel_guest_code', made.id);
+  await refused(call('bimal', 'cancel_guest_code', made.id), /too_late/);
+  assert.equal((await as('gate', 'select result from public.use_guest_code($1)', [made.code]))[0].result, 'wrong');
+  for (let i = 0; i < 19; i++) await call('rekha', 'make_guest_code', await flat('A-102'), 'Guest');
+  await refused(call('rekha', 'make_guest_code', await flat('A-102'), 'Guest'), /too_many/);
+});
+
+rule('Problems, the hall and safety: own flat, own photo, answered once, dates to come', async () => {
+  const a102 = await flat('A-102');
+  await refused(call('tapan', 'report_problem', a102, 'Water', 'flat', ''), /not_allowed/);
+  await refused(call('rekha', 'report_problem', a102, 'Water', 'flat', '', `${ids.green}/${await flat('A-103')}/x.jpg`), /no_photo/);
+  await call('farida', 'set_hall', true, 0);
+  await refused(call('tapan', 'ask_for_hall', a102, '2026-12-20', 'morning', 'Birthday'), /not_allowed/);
+  const id = await call('rekha', 'ask_for_hall', a102, '2026-12-20', 'morning', 'Birthday');
+  await refused(call('tapan', 'cancel_hall', id), /already_answered/);
+  await refused(call('farida', 'cancel_hall', id), /already_answered/); // The committee cancels only once it is booked.
+  await call('farida', 'answer_hall', id, true);
+  await refused(call('farida', 'answer_hall', id, false), /already_answered/);
+  await call('farida', 'cancel_hall', id);
+  const lift = await call('farida', 'add_safety_item', 'Lift', 'Block A', '2026-12-01');
+  await refused(call('farida', 'renew_safety_item', lift, '2026-12-10'), /wrong_day/);
+  await refused(call('other', 'renew_safety_item', lift, '2027-12-10'), /no_such_item/);
+  await call('farida', 'renew_safety_item', lift, '2027-12-10');
+  await call('farida', 'remove_safety_item', lift);
+  assert.equal(await count('rekha', 'safety_items'), 0);
+});
+
+rule('Alerts reach only those who live in the flat, once, and end with a move or a new number', async () => {
+  const a102 = await flat('A-102');
+  const token = (who) => `phone-of-${who}`.padEnd(30, '.');
+  const save = (who, language = 'en') => call(who, 'save_alert_phone', token(who), language);
+  const server = async (sql, params) => {
+    await w.db.exec('set local role service_role');
+    try { return (await w.db.query(sql, params)).rows; } finally { await w.db.exec('reset role'); }
+  };
+  const take = async (visit) => (await server('select token, language, name, reason from public.take_alerts($1)', [visit])).map((r) => r.token).sort();
+  const log = (entry, to) => call('gate', 'log_visit', `00000000-0000-4000-8000-00000000000${entry}`, to, 'Arun', '9812345678', 'Delivery');
+
+  for (const who of ['farida', 'bimal', 'rekha', 'asha', 'tapan']) await save(who);
+  for (const who of ['gate', 'stranger']) await refused(save(who), /not_allowed/);
+  await refused(call('anon', 'save_alert_phone', token('x'), 'en'));
+  for (const who of ['farida', 'gate', 'rekha']) {
+    await refused(as(who, 'select * from private.alert_phones'), /permission denied/);
+    await refused(call(who, 'drop_alert_phones', [token('bimal')]), /permission denied/);
+  }
+
+  await call('gate', 'start_shift', w.guard, '1234');
+  const first = await log(1, a102);
+  await refused(call('gate', 'take_alerts', first), /permission denied/);
+  assert.deepEqual(await take(first), [token('bimal'), token('rekha')]);
+  assert.deepEqual(await take(first), []);
+  // The owner of A-103 lives elsewhere.
+  assert.deepEqual(await take(await log(2, await flat('A-103'))), [token('tapan')]);
+
+  const answered = await log(3, a102);
+  await call('rekha', 'answer_visit', answered, true);
+  assert.deepEqual(await take(answered), []);
+  const late = await log(4, a102);
+  await at('2026-12-10T10:03');
+  assert.deepEqual(await take(late), []);
+
+  // The same phone, now used by someone else; and a phone that was signed out.
+  await call('farida', 'save_alert_phone', token('rekha'), 'hi');
+  assert.deepEqual(await take(await log(5, a102)), [token('bimal')]);
+  await call('rekha', 'forget_alert_phone', token('bimal'));
+  assert.equal(await one('select count(*)::int from private.alert_phones where token = $1', [token('bimal')]), 1);
+  await call('bimal', 'forget_alert_phone', token('bimal'));
+  assert.deepEqual(await take(await log(6, a102)), []);
+
+  await save('rekha');
+  await call('farida', 'change_phone', await person('rekha'), '9800000077');
+  assert.deepEqual(await take(await log(7, a102)), []);
+  assert.equal(await one('select count(*)::int from private.alert_phones where token = $1', [token('rekha')]), 0);
+
+  for (let i = 0; i < 7; i++) {
+    await at(`2026-12-10T11:0${i}`);
+    await call('tapan', 'save_alert_phone', token(`tapan${i}`), 'as');
+  }
+  assert.equal(await one(`select count(*)::int from private.alert_phones where person_id = $1`, [await person('tapan')]), 5);
+  assert.equal(await one('select count(*)::int from private.alert_phones where token = $1', [token('tapan6')]), 1);
+  const tapan = await person('tapan');
+  await call('farida', 'end_person', tapan);
+  assert.equal(await one('select count(*)::int from private.alert_phones where person_id = $1', [tapan]), 0);
+});
+
+rule('Bills and notices are told once, to everyone but the sender, and a bill only where something is owed', async () => {
+  const token = (who) => `phone-of-${who}`.padEnd(30, '.');
+  const take = async (kind, id) => {
+    await w.db.exec('set local role service_role');
+    try { return (await w.db.query('select public.take_news_alerts($1, $2) as told', [kind, id])).rows[0].told; } finally { await w.db.exec('reset role'); }
+  };
+  const who = (told) => told.map((r) => r.token).sort();
+  const all = (...names) => names.map(token).sort();
+  for (const name of ['farida', 'bimal', 'rekha', 'asha', 'tapan', 'other']) await call(name, 'save_alert_phone', token(name), name === 'asha' ? 'bn' : 'en');
+
+  const notice = await call('farida', 'send_notice', 'No water on Sunday.');
+  for (const name of ['farida', 'gate']) await refused(call(name, 'take_news_alerts', 'notice', notice), /permission denied/);
+  assert.deepEqual(await take('bill', notice), []);
+  const told = await take('notice', notice);
+  assert.deepEqual(who(told), all('asha', 'bimal', 'rekha', 'tapan')); // Asha owns A-103 and lives elsewhere.
+  assert.ok(!JSON.stringify(told).includes('water'));
+  assert.deepEqual(await take('notice', notice), []);
+
+  const gone = await call('farida', 'send_notice', 'A mistake.');
+  await call('farida', 'take_down_notice', gone);
+  assert.deepEqual(await take('notice', gone), []);
+
+  await bill(); // Sent by Bimal.
+  const sent = async (month) => (await root('select id, flat_id from public.bills where month = $1 order by id', [month])).map((b) => b.id);
+  const december = await sent('2026-12-01');
+  const bills = await take('bill', december[0]);
+  assert.deepEqual(who(bills), all('asha', 'farida', 'rekha', 'tapan'));
+  assert.deepEqual([bills[0].month, bills[0].due_by], ['2026-12-01', '2026-12-31']);
+  assert.equal(bills.find((b) => b.token === token('asha')).language, 'bn');
+  assert.deepEqual(await take('bill', december[1]), []); // Another flat's bill of the same month.
+
+  // A-102 paid ahead, so January asks nothing of Bimal and Rekha.
+  await pay(1000000);
+  await at('2026-12-28T10:00');
+  await call('farida', 'send_bills', '2027-01-01', 500000);
+  const [january] = await sent('2027-01-01');
+  await at('2026-12-28T10:30');
+  assert.deepEqual(who(await take('bill', january)), all('asha', 'tapan'));
+
+  const late = await call('farida', 'send_notice', 'Too late.');
+  await at('2026-12-28T11:31');
+  assert.deepEqual(await take('notice', late), []);
+});
+
+test('The made-up society for the online project loads once, opened and billed, and leaves no account behind', async () => {
+  const db = await emptyProject();
+  try {
+    const file = readFileSync(new URL('../made-up-society.sql', import.meta.url), 'utf8');
+    const value = async (sql) => Object.values((await db.query(sql)).rows[0])[0];
+    await db.exec(file);
+    assert.equal(await value('select count(*)::int from auth.users'), 0);
+    assert.equal(await value('select count(*)::int from public.flats'), 120);
+    assert.equal(await value('select count(*)::int from public.bills where amount = 500000'), 120);
+    assert.equal(await value('select count(*)::int from public.committee_members'), 2);
+    assert.equal(await value('select count(*)::int from public.societies where opened_at is not null'), 1);
+    assert.equal(await value(`select upi_id from public.society_settings`), 'greenview@madeup');
+    await assert.rejects(db.exec(file), /already has a society/);
+
+    const reads = async (phone, sql) => {
+      const id = await value(`insert into auth.users (phone, phone_confirmed_at) values ('91${phone}', now()) returning id`);
+      await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: id })]);
+      await db.exec('set role authenticated');
+      try { return await value(sql); } finally { await db.exec('reset role'); }
+    };
+    assert.equal(await reads('9800000001', 'select owed::int from public.my_dues()'), 500000);
+    assert.equal(await reads('9800000002', 'select count(*)::int from public.society_dues()'), 120);
+    const guard = await value(`select id from public.guards where name = 'Ramesh'`);
+    await reads('9800000003', `select public.start_shift('${guard}', '1234')`);
+  } finally {
+    await db.close();
+  }
+});
+
+test('The made-up society that is not set up yet loads once, beside the other one, and only its first person gets in', async () => {
+  const db = await emptyProject();
+  try {
+    const read = (name) => readFileSync(new URL(`../${name}.sql`, import.meta.url), 'utf8');
+    const value = async (sql) => Object.values((await db.query(sql)).rows[0])[0];
+    await db.exec(read('made-up-society'));
+    await db.exec(read('made-up-new-society'));
+    await assert.rejects(db.exec(read('made-up-new-society')), /here already/);
+    const seen = async (phone) => {
+      const id = await value(`insert into auth.users (phone, phone_confirmed_at) values ('91${phone}', now()) returning id`);
+      await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: id })]);
+      await db.exec('set role authenticated');
+      try { return await value('select count(*)::int from public.flats'); } finally { await db.exec('reset role'); }
+    };
+    assert.equal(await seen('9800000004'), 24);
+    assert.equal(await seen('9800000103'), 0);
+    assert.equal(await seen('9800000006'), 0); // The gate phone.
+    assert.equal(await seen('9800000002'), 120); // The other society is as it was.
+  } finally {
+    await db.close();
+  }
+});

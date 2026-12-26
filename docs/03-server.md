@@ -1,0 +1,172 @@
+# The server and database
+
+The database is on a Supabase project in Mumbai since 26 December 2026, holding two made-up societies: Green View and Palm Court. Sign-in, the resident's home, reporting a payment, the receipt, the committee's home, payment checks and "Not fully paid" list, the gate, phone alerts, notices, broken things, safety, the community hall, expenses, the expense report, monthly statements, people, paying back credit, monthly bills, setting up a new society, and guards are connected. More than one flat for a person is not. Everything else still runs on the app's own made-up data. The rules it follows are in "Data and access rules" (linked in README.md).
+
+## What is here
+
+| Place | What it holds |
+|---|---|
+| `supabase/migrations/` | The files that build the database in order: tables, who can read what, then the actions for people, money, the gate, shared things and photos, then phone alerts |
+| `supabase/config.jsonc` | Settings for the Supabase command line, as it made them. Nothing in it is sent unless someone runs `config push`, which we don't use |
+| `supabase/made-up-society.sql` | One made-up society, Green View, for trying the app online |
+| `supabase/made-up-new-society.sql` | A second one, Palm Court, handed over but not set up yet |
+| `supabase/tests/rules.mjs` | The tests, run with `npm run test:db` |
+| `supabase/tests/world.mjs` | Two made-up societies and a small Postgres that runs inside Node. No Docker or account is needed |
+
+## How it works
+
+- **Reading:** the app reads tables, and row rules decide what comes back.
+- **Changing:** the app can't write to any table. It calls an action, such as `check_payment`, which checks the rule first. A refusal is one short code, such as `own_flat`, which the app will turn into words.
+- **Who you are:** worked out from the confirmed phone number on every request, so a changed number or a move-out closes access at once.
+- **Money:** whole paise. The app uses rupees today, so it must convert.
+- **Joining the committee:** once a society is open, `set_committee` and `add_person` only ask. `answer_committee` needs a member from another flat than the one who asked. For the same reason, nobody else can change a committee member's phone number: they leave the committee first, and join again. If one member is left, only the Nestly team can add another.
+- **Credit when someone moves out:** it is held for whoever paid it, unless someone who lived with them then is still in the flat. The next resident never gets it. A committee member from another flat records when it is paid back, and it then counts as money spent.
+- **Adding a table:** turn on row security, write its rule in the same migration, and add a test. The tests fail for a table left open.
+
+## Running the app online
+
+```bash
+npm run online
+```
+
+It opens at http://localhost:8082. Use 9800000001 (Sarah), 9800000002 (Anita) or 9800000003 (the gate phone) with the code 123456. `npm run web` still runs the made-up version, without the internet.
+
+- The project's address and publishable key are in `.env.local`, which git ignores. On another computer, make it again with `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- `src/server.ts` makes the connection, `src/data/online.ts` holds everything the app asks, and `src/online-session.tsx` is the online session.
+- Online, `accessFor` in `src/session.tsx` opens only what is connected, so made-up data is never shown as real. To connect a part: add its questions to `online.ts`, supply them in the online session, open its access, and add tests to `online-test.tsx`.
+- While the app is open, everything is read again every minute, after every change it sends, and when it comes back to the front. A home looks for a visitor every 5 seconds. The gate reads its visitors every 3 seconds while a flat is being asked, and every 15 seconds otherwise. Nothing is read while the app is in the background.
+- The gate is in `src/data/online-gate.ts` (what it asks the server) and `src/online-gate.ts` (what the gate phone remembers). The guard's 60 seconds count from this phone's clock.
+- A restarted gate phone asks for the guard's PIN again. The server keeps the last shift open until it is ended or the next one starts.
+- After 60 seconds without an answer the guard sees one number to call. On a phone this opens the dialler with the number filled in; the guard starts the call. The test numbers may belong to real people, so don't call them.
+- The server shows a guest code once. The phone that made it keeps it until the day ends or the person signs out; other phones of the same home don't show it. It can be cancelled there until the guest has come in.
+- **A wrong answer about a visitor:** the flat calls the gate, and the guard changes it under "A flat changed its answer" (`src/app/visit-change.tsx`). The app offers this for 30 minutes after an answer, and never for a guest with a code. The first answer in the app stands; only the guard can change it.
+- **Calls:** "Call the guard" and "Call" the secretary open the phone's dialler with the real number (`src/use-call.ts`). The guard's is the first gate's phone, the secretary's the longest-serving committee member. A browser shows the number instead.
+- **Visitors each day** (`src/app/visitor-days.tsx`) shows the committee how many came on each of the last 14 days, from `visit_counts`. It is asked for when the screen opens, not every minute.
+- **A wrong answer about a payment:** "Checked payments" in Committee work (`src/app/checked.tsx`) lists the answers of the last 60 days that still stand, never the member's own flat's. `correct_payment` adds a second record with the opposite answer and keeps the first. A receipt whose payment was withdrawn is no longer shown to the flat; if the money is found after all, a new receipt with a new number goes out at once. When the flat has a newer payment waiting, that one must be checked first. The answer can't change once the money has been paid back.
+- **Another amount in the bank than the flat reported** (`src/components/bank-amount.tsx`), in whole rupees: `check_payment` gets `p_amount`, and the receipt and the dues use it. More than is due counts for the next bill. For an answer already given, the app turns it to "missing" and then to "found" with the new amount, so the flat gets a new receipt; if the connection drops in between, trying again goes on from there.
+- **WhatsApp:** the guest code, the receipt, asking family to pay, the committee's reminder and the message to a new society open WhatsApp with the words written, in the language of the person sending (`src/use-whatsapp.ts`, `src/whatsapp.ts`). Nestly sends nothing itself: the person taps Send in WhatsApp. A reminder opens the chat of someone in that flat (`whoToRemind`: whoever lives there before an owner elsewhere, family last); for the others the person chooses who gets it. Without WhatsApp, the phone's own list of ways to send opens. "Reminder opened" means WhatsApp was opened, not that the message was sent. On made-up data the buttons only say what would happen. The test numbers may belong to real people, so never tap Send to them.
+- Notices, broken things, safety, the hall and expenses are in `src/data/online-shared.ts`. A new notice or answer shows on other phones within a minute. A new notice also sends a phone alert; the others don't.
+- A report's photo goes to the private `problems` store under society, flat and a random name. Only that flat and the committee can open it, with a link that lasts an hour. JPEG, PNG and WebP up to 10 MB.
+- If the server's answer to a notice or report is lost, sending it again first looks whether it arrived, so nothing goes out twice.
+- **Hall:** a resident gets only the day and time of other flats' bookings. If the answer to a request is lost, asking again finds the person's own request instead of saying "taken".
+- **Expenses:** bills go to the private `bills` store. The server decides who sees the accounts: `month_totals` gives nothing to anyone else, and the app then hides them. `20261227090000_expenses.sql` adds Plumbing and Gardening and allows an expense without a bill. It was sent to the project on 26 December 2026.
+- **Expense report:** `src/app/expense-report.tsx`, made into a PDF on the phone by `src/share-page.ts`. In a browser the print window opens instead. It leaves out cancelled expenses.
+- **Monthly statements:** the server adds up the next statement (`draft_statement`), for the committee only. Publishing sends the closing balance that the member compared with the bank. If an expense or payment changed meanwhile, the server refuses and the app shows the new figures. If the answer is lost, publishing again finds the member's own statement instead of making a second one. The first month is the one in which the bank balance is written, so its statement can be made from the 1st of the next month.
+- **People:** in `src/data/online-people.ts`, for the committee only. The server decides whether a number is taken, who may answer a request to join, and how much must be paid back to someone who left. If an answer is lost, adding the same person again finds them instead of making a second one. Someone with more than one flat can't be moved out in the app, because that would close all their flats.
+- **Monthly bills:** `send_bills(month, amount)` bills every flat once. If the amount in the settings is no longer the one the member looked at, nothing is sent. The app offers a month from the 20th of the month before, and a missed month until it ends. `20261227100000_monthly_bills.sql` adds this action and makes `my_dues` count unpaid months as earlier dues. It is on the project.
+- **Setting up a new society:** in `src/data/online-setup.ts`. The Nestly team hands a society over with `hand_over_society`, which only the server's own key can call. Until it opens, only its first person gets in; anyone else on its list is told that Nestly is not open for them yet. Each guard gets a 4-digit secret number when they are added. The server keeps it scrambled, so it can be replaced but not read. A removed guard can't be put back with Undo for the same reason. `20261227110000_setup.sql` lets a member take back their answer about an old due, and makes the list wait for a new check after a guard is added or taken off. It is on the project.
+- **Guards:** under Committee work, `src/app/guards.tsx`. The committee adds a guard with a secret number, gives a new one, or takes a guard off the list. Taking one off ends their shift, and the gate phone goes back to "Who is on duty?" within 15 seconds. A new number doesn't end a shift, and also lifts the 15-minute wait after wrong tries. The gate phone's own list is read again every minute, when a shift ends, and when a shift can't start.
+- **Faster reading:** `20261227120000_faster_reads.sql` changes how the row rules are asked, not who sees what. Without it, every bill of every society is checked one by one, which took 2.7 seconds with 240 bills. A new row rule should ask `flat_id in (select flat_id from private.my_flats())` before `private.mine(...)`. It is on the project.
+- **To try it online:** Palm Court was loaded on 26 December 2026 with the command below. It was set up, opened and billed the same day, so to try the setup again another made-up society is needed. Under Authentication, Sign In / Providers, Phone, add `919800000004=123456` and `919800000103=123456` to the test numbers. Farida (9800000004) sets the society up and puts Rekha on the committee; Rekha (9800000103) confirms the UPI ID.
+
+  ```bash
+  npx supabase@3.8.0 db query --remote -f supabase/made-up-new-society.sql
+  ```
+
+- To try the gate and a home side by side, open http://localhost:8082 and http://127.0.0.1:8082 in two tabs. Each keeps its own sign-in.
+- A receipt goes out when the member answers the next payment or leaves the checking screen. If the phone is switched off first, the server gives it after 5 minutes.
+- A flat reminded in the last 7 days shows "Reminder opened" to the whole committee, so two members don't both remind it.
+
+### On an iPhone
+
+- **Today, free:** with `npm run online` running and the iPhone on the same Wi-Fi, open `http://` + this computer's Wi-Fi address + `:8082` in Safari. `ipconfig getifaddr en0` prints the address. Share, then Add to Home Screen, gives it an icon. It gets no alerts and stops when the computer does.
+- **An installable app from a link:** needs the paid Apple Developer Program. Either TestFlight, or a build for iPhones registered one by one. Without Xcode, Expo's cloud can make the build. Alerts on iPhone then still have to be written.
+
+## Creating the project (done by a person, about once)
+
+Steps 1 to 8 are done; 5 to 8 were sent from the command line on 26 December 2026. Step 9 was done the same day.
+
+Use made-up data only. Real residents wait for the consent screen, the security review and the lawyer's answers.
+
+1. Create an account and a project at supabase.com. Choose the region **South Asia (Mumbai)**; it can't be changed later. Keep the database password in a password manager. The free plan is enough for now. It pauses after a week without use and has no automatic backups.
+2. In the Data API settings, turn off **Automatically expose new tables**. Do this before sending the database.
+3. In this folder, sign in and connect to the project. Pick it from the list.
+
+   ```bash
+   npx supabase@3.8.0 login
+   ```
+
+   ```bash
+   npx supabase@3.8.0 link
+   ```
+
+4. Look at what would be sent, then send it. Without `--remote` these commands use a database on this computer, not the project.
+
+   ```bash
+   npx supabase@3.8.0 db push --remote --dry-run
+   ```
+
+   ```bash
+   npx supabase@3.8.0 db push --remote
+   ```
+
+5. Under Authentication, Hooks, set **Before User Created** to the function `private.before_user_created`. A number on no list then gets no account.
+6. Under Authentication, Sign In / Providers, open **Phone** and turn it on. It needs a message provider even for test numbers. The word `placeholder` in each box is enough: no real message can then be sent.
+7. On the same page, fill **Test Phone Numbers and OTPs** with made-up numbers and fixed codes: country code, no plus sign, commas between (`919800000002=123456`). **Test OTPs Valid Until** is required. Anyone who knows a test number and its code can sign in as that person, so remove them before real residents join.
+8. On the same page, turn off **Email**. Nestly signs in by phone only.
+9. Load the made-up society. It stops without changing anything if the project already has a society.
+
+   ```bash
+   npx supabase@3.8.0 db query --remote -f supabase/made-up-society.sql
+   ```
+
+The app needs only the project's address and its **publishable** key. The **secret** key skips every rule: never put it in the app, this folder, or a chat.
+
+## Phone alerts
+
+Online since 26 December 2026; all six steps below are done. Tried on the virtual Android phone: an alert arrived within seconds with Nestly closed, in English and Hindi, a tap opened the visitor, and nothing arrived after signing out. On 27 December notice alerts were tried there too: with Nestly closed and open, and next to a visitor's alert. A bill's alert has only been tested on this computer. Not yet tried on a real phone.
+
+When a guard saves a visitor, the gate phone calls `supabase/functions/alert`. It checks that the caller can see that visit, asks the database for the phones of the people living in the flat, and sends each an alert through Google's Firebase in that phone's language.
+
+- A visitor's alert goes once, within 2 minutes, and never after an answer.
+- **Bills and notices** (`20261227130000_news_alerts.sql`, on the project since 27 December 2026): the committee phone calls the same sender after sending. Everyone in the society is told, owners who live elsewhere too, but not the sender. A bill's alert goes only to flats that owe something. Each notice, and each month's bills, is told once and only within an hour of sending. If the committee phone loses the internet right after sending, no alert goes; the bill or notice is still on every home screen.
+- A bill's alert has no amount and a notice's alert has no words from it: others may see the phone, and a notice can be taken down. A tap opens home for a bill, and Notices for a notice. Opening Nestly takes both out of the phone's tray.
+- The phone's own settings show two kinds, "Visitors at the gate" and "Bills and notices", and each can be turned off there.
+- A tap opens the visitor who has waited longest. If two wait at once, that may not be the one in the alert.
+- If an alert fails, nothing else changes: the guard calls the flat after 60 seconds.
+- Phones are kept in `private.alert_phones`, which no app user can read. Signing out, moving out or a new number removes them. A person keeps their newest 5 phones.
+- The visitor's name passes through Google and shows on the phone. Tell the lawyer and put it in the privacy notice.
+- Android only. An iPhone needs a paid Apple Developer account and a different way of sending. Browsers and Expo Go get no alerts.
+- The words come from docs/02-wording.csv. `npm run words` also writes the small copy that the server uses; deploy again after changing them.
+
+Steps 1 to 4 are for a person, about once:
+
+1. At https://console.firebase.google.com create a project. Google Analytics is not needed. The free plan covers alerts and needs no card.
+2. In the project, add an Android app with the package name `com.nestly.app`. Download `google-services.json` and put it in this folder. Skip the other steps the page shows. Git ignores the file.
+3. Open Project settings, Service accounts, and choose Generate new private key. This file is a secret: leave it in Downloads, and never put it in this folder or a chat.
+4. Give the key to the server. Put the file's real name in place of `KEY-FILE`, then delete the file. If the key ever leaks, delete it in the same place in Firebase, make a new one and repeat this step.
+
+   ```bash
+   npx supabase@3.8.0 secrets set FIREBASE_KEY="$(base64 -i ~/Downloads/KEY-FILE.json)"
+   ```
+
+5. Send the database file, then the sender. Repeat the second command after changing the sender or its words.
+
+   ```bash
+   npx supabase@3.8.0 db push --remote
+   ```
+
+   ```bash
+   npx supabase@3.8.0 functions deploy alert --use-api
+   ```
+
+6. Build the online app for a phone with `npm run apk:online`. Alerts need a new build, because `google-services.json` goes inside the app.
+
+## Not built yet
+
+- Connecting the rest of the committee's work, and the rest of what residents have
+- Working without internet at the gate. The app says that it can't reach the server, and the guard can try again
+- Choosing between flats, for someone who has two. They see the one they live in
+- Real code messages. India needs the sender and message text registered first, and each message costs money
+- Alerts on iPhones, and alerts about safety dates, broken things, the hall and payments
+- Meetings, vendor links, consent, data requests and support visits, so tests 14 and 16 are waiting
+- Erasing old records, and signing one lost phone out everywhere
+- App screens for changing someone's name or kind of home once a society is open. The database is ready for them
+- A message to the old number when a number changes, and a code to the new one before it is saved
+
+## To check on the real project
+
+- Checked on 26 December 2026: the tables, rules, actions and permissions online are the same as in the tested copy, and someone who isn't signed in can't read any table or call an action.
+- The tests run on Postgres 19 inside Node, with small stand-ins for Supabase's sign-in and photo storage. Repeat them once on the real project.
+- Checked on 26 December 2026: a number on no list is refused with `not_listed` before any message is tried, so strangers can't run up a message bill. Email sign-up is refused too.
+- The three test numbers stop working only after 10 years. Remove them before real residents join.

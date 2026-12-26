@@ -1,0 +1,245 @@
+import { type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+
+import { useLanguage } from '@/i18n/language';
+import { fontFor, Text } from './text';
+import { colors, fonts, MAX_WIDTH } from '@/theme';
+
+const iconPaths = {
+  phone: 'M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z',
+  next: 'M9 5l7 7-7 7',
+  back: 'M15 5l-7 7 7 7',
+  tick: 'M4 12.5l5 5L20 6.5',
+  cross: 'M6 6l12 12M18 6L6 18',
+};
+
+export function Icon({ name, color = colors.ink, size = 22 }: { name: keyof typeof iconPaths; color?: string; size?: number }) {
+  return (
+    <View aria-hidden importantForAccessibility="no">
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+        <Path d={iconPaths[name]} />
+      </Svg>
+    </View>
+  );
+}
+
+/** One screen: everything above scrolls, so large text never hides a button; `footer` stays in reach. */
+export function Screen({ scene, children, footer, color }: { scene?: ReactNode; children: ReactNode; footer?: ReactNode; color?: string }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.screen, { paddingTop: insets.top }, !!color && { backgroundColor: color }]}>
+      <View style={styles.column}>
+        <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          {scene}
+          <View style={styles.content}>{children}</View>
+        </ScrollView>
+        {footer}
+        <View style={{ height: insets.bottom }} />
+      </View>
+    </View>
+  );
+}
+
+export const Footer = ({ children }: { children: ReactNode }) => <View style={styles.footer}>{children}</View>;
+
+export function Heading({ children, style, role = 'heading' }: { children: ReactNode; style?: StyleProp<TextStyle>; role?: 'heading' | 'none' }) {
+  return (
+    <Text role={role} style={[styles.heading, style]}>
+      {children}
+    </Text>
+  );
+}
+
+export function Body({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
+  return <Text style={[styles.body, style]}>{children}</Text>;
+}
+
+/** Shown and read aloud when something needs correcting. */
+export function Problem({ children }: { children: string }) {
+  return children ? (
+    <Text role="alert" accessibilityLiveRegion="assertive" style={styles.problem}>
+      {children}
+    </Text>
+  ) : null;
+}
+
+type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'other' | 'light'; big?: boolean };
+
+export function Button({ label, onPress, kind = 'main', big }: ButtonProps) {
+  const main = kind === 'main';
+  return (
+    <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.button, styles[kind], big && styles.big, pressed && styles.pressed]}>
+      <Text style={[styles.buttonText, main && { color: colors.white, fontFamily: fonts.strong }, big && { fontSize: 25, lineHeight: 32 }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function BackButton({ onPress, label }: { onPress: () => void; label?: string }) {
+  const { t } = useLanguage();
+  return (
+    <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+      <Icon name="back" size={26} />
+      <Text style={styles.backText}>{label ?? t('Go back')}</Text>
+    </Pressable>
+  );
+}
+
+/** One line in the plain list on a home screen. */
+export function ListRow({ label, note, onPress }: { label: string; note?: string; onPress: () => void }) {
+  return (
+    <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      <View style={styles.rowText}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        {!!note && <Text style={styles.rowNote}>{note}</Text>}
+      </View>
+      <Icon name="next" />
+    </Pressable>
+  );
+}
+
+/** The one thing that needs this person now. */
+export function NowCard({ title, detail, action, onPress }: { title: string; detail: string; action?: string; onPress?: () => void }) {
+  return (
+    <View style={styles.now}>
+      <Text style={styles.nowTitle}>{title}</Text>
+      <Text style={styles.nowDetail}>{detail}</Text>
+      {action && onPress && (
+        <View style={{ marginTop: 10 }}>
+          <Button label={action} onPress={onPress} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Says what was just done, with a way to take it back. */
+/** Without `onUndo` it only says what was done. */
+export function UndoBar({ text, onUndo }: { text: string; onUndo?: () => void }) {
+  const { t } = useLanguage();
+  return (
+    <View style={styles.undo}>
+      <Text role="status" accessibilityLiveRegion="polite" style={styles.undoText}>
+        {text}
+      </Text>
+      {onUndo && (
+        <Pressable role="button" onPress={onUndo} style={({ pressed }) => [styles.undoButton, pressed && styles.pressed]}>
+          <Text style={styles.undoLabel}>{t('Undo')}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** A labelled box to write in. */
+type FieldProps = { label: string; value: string; onChange: (value: string) => void; onDone?: () => void; kind?: 'name' | 'search' | 'address' | 'note' };
+
+export function TextField({ label, value, onChange, onDone, kind = 'name' }: FieldProps) {
+  const note = kind === 'note';
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <TextInput
+        aria-label={label}
+        value={value}
+        onChangeText={onChange}
+        onSubmitEditing={onDone}
+        maxLength={note ? 300 : 60}
+        multiline={note}
+        autoFocus={kind !== 'search' && !note}
+        autoComplete="off"
+        autoCorrect={note}
+        autoCapitalize={kind === 'address' ? 'none' : note ? 'sentences' : 'words'}
+        keyboardType={kind === 'address' ? 'email-address' : 'default'}
+        returnKeyType={note ? 'default' : kind === 'search' ? 'search' : 'next'}
+        style={[styles.field, note && styles.note, { fontFamily: fontFor(value, fonts.medium) }]}
+      />
+    </View>
+  );
+}
+
+export type CallAction = { label: string; onPress: () => void; urgent?: boolean };
+
+/** Phoning a person is always one tap away. */
+export function CallBar({ calls }: { calls: CallAction[] }) {
+  return (
+    <View style={styles.callBar}>
+      {calls.map(({ label, onPress, urgent }, i) => (
+        <Pressable key={label} role="button" onPress={onPress} style={({ pressed }) => [styles.call, i > 0 && styles.callDivider, pressed && styles.pressed]}>
+          <Icon name="phone" color={urgent ? colors.clay : colors.ink} />
+          <Text style={[styles.callText, urgent && { color: colors.clay, fontFamily: fonts.strong }]}>{label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** Large choices, one of which may already be chosen. */
+export function Choice({ label, spoken, chosen, small, onPress, style }: { label: string; spoken?: string; chosen?: boolean; small?: boolean; onPress: () => void; style?: StyleProp<ViewStyle> }) {
+  return (
+    <Pressable
+      role="button"
+      aria-label={spoken}
+      aria-selected={chosen}
+      onPress={onPress}
+      style={({ pressed }) => [styles.choice, chosen && { backgroundColor: colors.green }, style, pressed && styles.pressed]}>
+      <Text style={[styles.choiceText, small && { fontSize: 19, lineHeight: 27 }, chosen && { color: colors.white }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function LanguageButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable role="button" aria-label="ভাষা / भाषा / Language" onPress={onPress} style={({ pressed }) => [styles.language, pressed && styles.pressed]}>
+      <Text style={styles.languageText}>
+        {'ভাষা / '}
+        <Text style={styles.languageText}>भाषा</Text>
+        {' / Language'}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background, alignItems: 'center' },
+  column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH },
+  fill: { flex: 1 },
+  scroll: { flexGrow: 1 },
+  content: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 12, paddingBottom: 20, gap: 14 },
+  footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 20, gap: 14 },
+  heading: { fontFamily: fonts.heading, fontSize: 34, lineHeight: 44, color: colors.ink },
+  body: { fontFamily: fonts.body, fontSize: 20, lineHeight: 29, color: colors.muted },
+  problem: { fontFamily: fonts.strong, fontSize: 20, lineHeight: 29, color: colors.clay },
+  button: { minHeight: 66, borderRadius: 16, paddingHorizontal: 18, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  main: { backgroundColor: colors.green },
+  light: { backgroundColor: colors.white },
+  other: { borderWidth: 1.5, borderColor: colors.border },
+  big: { minHeight: 78 },
+  buttonText: { fontFamily: fonts.medium, fontSize: 22, lineHeight: 29, color: colors.ink, textAlign: 'center' },
+  pressed: { opacity: 0.7 },
+  back: { alignSelf: 'flex-start', minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: -8, paddingRight: 16 },
+  backText: { fontFamily: fonts.medium, fontSize: 20, lineHeight: 28, color: colors.ink },
+  row: { minHeight: 60, borderTopWidth: 1, borderTopColor: colors.line, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rowText: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12 },
+  rowLabel: { fontFamily: fonts.medium, fontSize: 21, lineHeight: 29, color: colors.ink },
+  rowNote: { fontFamily: fonts.body, fontSize: 18, lineHeight: 26, color: colors.muted },
+  now: { backgroundColor: colors.lamp, borderRadius: 22, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20, gap: 4 },
+  nowTitle: { fontFamily: fonts.strong, fontSize: 23, lineHeight: 31, color: colors.ink },
+  nowDetail: { fontFamily: fonts.body, fontSize: 20, lineHeight: 28, color: colors.lampText },
+  undo: { backgroundColor: colors.lamp, borderRadius: 16, paddingLeft: 18, paddingRight: 8, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  undoText: { flex: 1, fontFamily: fonts.medium, fontSize: 19, lineHeight: 27, color: colors.ink },
+  undoButton: { minHeight: 52, maxWidth: '50%', paddingHorizontal: 12, justifyContent: 'center' },
+  undoLabel: { fontFamily: fonts.strong, fontSize: 20, lineHeight: 28, color: colors.green, textDecorationLine: 'underline' },
+  fieldLabel: { fontFamily: fonts.strong, fontSize: 20, lineHeight: 28, color: colors.ink },
+  field: { minHeight: 70, borderRadius: 16, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: 18, fontFamily: fonts.medium, fontSize: 26, color: colors.ink },
+  note: { minHeight: 124, paddingVertical: 14, fontSize: 22, lineHeight: 31, textAlignVertical: 'top' },
+  callBar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.line },
+  call: { flex: 1, minHeight: 64, paddingHorizontal: 8, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  callDivider: { borderLeftWidth: 1, borderLeftColor: colors.line },
+  callText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 19, lineHeight: 26, color: colors.ink },
+  choice: { minHeight: 78, borderRadius: 18, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: 24, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  choiceText: { fontFamily: fonts.strong, fontSize: 27, lineHeight: 38, color: colors.ink, textAlign: 'center' },
+  language: { position: 'absolute', top: 12, left: 12, minHeight: 48, borderRadius: 14, backgroundColor: colors.surface, paddingHorizontal: 16, justifyContent: 'center' },
+  languageText: { fontFamily: fonts.strong, fontSize: 18, lineHeight: 26, color: colors.ink },
+});
