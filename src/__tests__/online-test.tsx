@@ -111,6 +111,11 @@ jest.mock('@/server', () => {
           if (now === 'found') old.state = 'closed';
           rows.unshift({ ...old, id: `m${rows.length + 5}`, state: now, found_amount: now === 'found' ? (a.p_amount ?? old.amount) : null, checked_by: state.tables.sign_ins.find((s) => s.phone === state.phone)?.person_id, corrects: old.id });
         }
+        if (name === 'leave_at_gate' && visit) {
+          if (!visit.answer) Object.assign(visit, { answer: 'gate', answered_how: 'app', answered_at: at });
+          return says(visit.answer);
+        }
+        if (name === 'collect_parcel' && visit) visit.left_at = a.p_collected ? at : null;
         if (name === 'record_exit' && visit) visit.left_at = a.p_left ? at : null;
         const came = state.tables.helper_visits;
         if (name === 'add_helper') {
@@ -870,7 +875,7 @@ describe('the gate', () => {
   test('a flat that calls can change its answer, and the guard sees the new one', async () => {
     await startShift();
     await askFlat();
-    Object.assign(state.tables.visits[0], { answer: 'in', answered_how: 'app', answered_at: new Date().toISOString() });
+    Object.assign(state.tables.visits[0], { reason: 'Repair', answer: 'in', answered_how: 'app', answered_at: new Date().toISOString() });
     await pass(3500);
     expect(screen.getByText('Let them in')).toBeTruthy();
     await tap('Done');
@@ -899,6 +904,28 @@ describe('the gate', () => {
     expect(screen.getByText('Let them in')).toBeTruthy();
     await tap('Done');
     expect(screen.getByText('Inside now: 1')).toBeTruthy();
+  });
+
+  test('a parcel is kept at the gate until it is collected', async () => {
+    await startShift();
+    await askFlat();
+    Object.assign(state.tables.visits[0], { answer: 'gate', answered_how: 'app', answered_at: new Date().toISOString() });
+    await pass(3500);
+    expect(screen.getByText('Keep the parcel')).toBeTruthy();
+    await tap('Done');
+    expect(screen.getByText('Nobody is inside now')).toBeTruthy();
+    await tap('B-402 has collected the parcel');
+    expect(sentTo('record_exit')).toEqual([{ p_visit: 'v1', p_left: true }]);
+    expect(screen.getByText('B-402 has its parcel.')).toBeTruthy();
+    await tap('Undo');
+    await later();
+    await tap('A flat changed its answer');
+    await tap(/^Arun, B-402/);
+    await later();
+    await tap('Do not let in');
+    expect(sentTo('answer_by_phone').at(-1)).toEqual({ p_visit: 'v1', p_answer: 'out' });
+    await tap('Done');
+    expect(screen.queryByText(/^Parcels to collect/)).toBeNull();
   });
 
   test('guest codes are checked by the server', async () => {
@@ -953,6 +980,24 @@ describe('alerts', () => {
     await tap('Yes, tell me');
     expect(screen.queryByText('Alerts are on')).toBeNull();
     expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+  });
+
+  test('a delivery is left at the gate, and ticked off once', async () => {
+    arrive();
+    await signIn('9800000001');
+    await tap('See who it is');
+    await tap('Leave it at the gate');
+    expect(state.calls.filter(([name]) => name === 'leave_at_gate' || name === 'answer_visit')).toEqual([['leave_at_gate', { p_visit: 'v9' }]]);
+    await tap('Done');
+    await fireEvent.press(screen.getByText('Parcels at the gate'));
+    state.down = true;
+    await tap('I have the parcel Arun brought');
+    expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+    state.down = false;
+    await later();
+    await tap('I have the parcel Arun brought');
+    expect(state.calls.filter(([name]) => name === 'collect_parcel').at(-1)).toEqual(['collect_parcel', { p_visit: 'v9', p_collected: true }]);
+    expect(screen.getByText('No parcel is waiting for you.')).toBeTruthy();
   });
 
   test('a tapped alert opens the visitor, and the tray is cleared once answered', async () => {

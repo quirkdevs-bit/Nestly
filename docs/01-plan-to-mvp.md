@@ -325,6 +325,8 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 
 **Daily help (27 December 2026):** after comparing Nestly with MyGate. A flat adds its maid, cook, driver or nurse once; the guard then lets them in with one tap, and the flat sees which days they came. The committee does not see who works for whom. Not built: wages, days off and alerts on arrival.
 
+**Leave it at the gate (27 December 2026):** a third answer for deliveries. The guard keeps the parcel until the flat collects it; the guard ticks it off, or the flat does. Not built: reminders and parcel photos.
+
 **Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
 
 **New phone numbers (25 December 2026):** the committee changes a resident's number under People. A committee member changes only their own. If they have lost the old one, another member takes them off the committee, changes it, and asks for them to join again.

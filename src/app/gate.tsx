@@ -7,7 +7,7 @@ import { GateScene } from '@/components/scenes';
 import { useMessage } from '@/components/message';
 import { Body, Button, Heading, LanguageButton, NowCard, Problem, Screen, UndoBar } from '@/components/ui';
 import type { Visit } from '@/data/types';
-import { canChange, insideNow, secondsLeft } from '@/data/visits';
+import { canChange, insideNow, keptParcels, orders, secondsLeft } from '@/data/visits';
 import { useLanguage } from '@/i18n/language';
 import { isToday, localIso } from '@/i18n/translate';
 import { useSession } from '@/session';
@@ -28,6 +28,8 @@ export default function GateScreen() {
   if (!gate || !guard) return null;
 
   const inside = insideNow(visits);
+  const parcels = keptParcels(visits);
+  const wasParcel = justLeft?.answer?.result === 'gate';
   const helping = helpers?.filter((h) => h.inside).length;
   const newVisitor = () => {
     setDraft({});
@@ -42,9 +44,10 @@ export default function GateScreen() {
     if (!justLeft || (await setLeft(justLeft.id, false))) setJustLeft(null);
     else show(t('Nestly can’t be reached. Check the internet and try again.'));
   };
+  const undoBar = justLeft && <UndoBar text={wasParcel ? t('{0} has its parcel.', justLeft.flat) : t('{0} has left.', justLeft.name)} onUndo={undo} />;
   const waitingFor = (visit: Visit) => {
     const answer = answerOf(visit, now);
-    if (answer) return t(answer.result === 'in' ? 'Let them in' : 'Do not let in');
+    if (answer) return t(orders[answer.result]);
     return secondsLeft(visit, now) ? t('Asking {0}', visit.flat) : t('No answer. Call the flat.');
   };
   const cameAt = (visit: Visit) => {
@@ -75,8 +78,19 @@ export default function GateScreen() {
       <Button big kind="other" label={t('Guest has a code')} onPress={() => router.push('/guest-code')} />
       <Button big kind="other" label={helping ? t('Daily help, {0} inside', helping) : t('Daily help')} onPress={() => router.push('/gate-helpers')} />
       {canChange(visits, now).length > 0 && <Button big kind="other" label={t('A flat changed its answer')} onPress={() => router.push('/visit-change')} />}
+      {(parcels.length > 0 || wasParcel) && (
+        <>
+          <Body style={styles.title}>{t('Parcels to collect: {0}', parcels.length)}</Body>
+          {wasParcel && undoBar}
+          <View>
+            {parcels.map((visit) => (
+              <PersonRow key={visit.id} title={visit.flat} detail={t('{0}. Brought by {1}.', when(localIso(visit.askedAt)), visit.name)} action={t('Collected')} spoken={t('{0} has collected the parcel', visit.flat)} onPress={leave(visit)} />
+            ))}
+          </View>
+        </>
+      )}
       <Body style={styles.title}>{inside.length ? t('Inside now: {0}', inside.length) : t('Nobody is inside now')}</Body>
-      {justLeft && <UndoBar text={t('{0} has left.', justLeft.name)} onUndo={undo} />}
+      {!wasParcel && undoBar}
       <View>
         {inside.map((visit) => (
           <PersonRow key={visit.id} title={t('{0}, {1}', visit.name, visit.flat)} detail={cameAt(visit)} action={t('Left')} spoken={t('Record that {0} has left', visit.name)} onPress={leave(visit)} />

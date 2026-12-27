@@ -13,6 +13,7 @@ const iconPaths = {
   back: 'M15 5l-7 7 7 7',
   tick: 'M4 12.5l5 5L20 6.5',
   cross: 'M6 6l12 12M18 6L6 18',
+  parcel: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8M8 6l8 4',
 };
 
 export function Icon({ name, color = colors.ink, size = 22 }: { name: keyof typeof iconPaths; color?: string; size?: number }) {

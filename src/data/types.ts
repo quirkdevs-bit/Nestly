@@ -62,7 +62,10 @@ export type Gate = { id: string; number: number; phone: string; guards: { id: st
 
 /** Residents are not told the guard's name by the server. */
 export type Visitor = { id: string; name: string; reason: Reason; flat: string; guardName: string | null };
-export type VisitorAnswer = 'in' | 'out';
+/** `gate`: a delivery that the guard keeps until the flat collects it. */
+export type VisitorAnswer = 'in' | 'out' | 'gate';
+/** Kept at the gate for this flat. `name` is who brought it. */
+export type Parcel = { id: string; name: string; at: string };
 
 /** A guest a resident expects. The code works once, on the day it was made. */
 export type ExpectedGuest = { id: string; name: string; code: string; madeAt: string };
@@ -225,7 +228,7 @@ export type Checks = Record<string, CheckResult | number>;
 export type Reason = 'Guest' | 'Delivery' | 'Repair' | 'Cab';
 
 /** `none`: the guard phoned the flat and nobody picked up. */
-export type FlatAnswer = { result: 'in' | 'out' | 'none'; how: 'app' | 'phone' | 'code'; at: number };
+export type FlatAnswer = { result: VisitorAnswer | 'none'; how: 'app' | 'phone' | 'code'; at: number };
 
 /** One person at the gate, from being logged to leaving. Times are in milliseconds. */
 export type Visit = {
@@ -240,6 +243,7 @@ export type Visit = {
   answer: FlatAnswer | null;
   /** The guard has seen the answer and acted on it. */
   done: boolean;
+  /** For a parcel kept at the gate: when it was collected. */
   leftAt: number | null;
 };
 
@@ -264,9 +268,10 @@ export type GateWork = {
   /** What the flat said by phone. False when it was not saved. */
   recordCall: (visitId: string, result: FlatAnswer['result']) => Promise<boolean>;
   /** The flat called to change its answer. The guard sees the new one as if it had just come. False when it was not saved. */
-  changeAnswer: (visitId: string, result: 'in' | 'out') => Promise<boolean>;
+  changeAnswer: (visitId: string, result: VisitorAnswer) => Promise<boolean>;
   /** The guard has seen the answer. */
   finish: (visitId: string) => void;
+  /** The visitor left, or the parcel was collected. */
   setLeft: (visitId: string, left: boolean) => Promise<boolean>;
   takeCode: (code: string) => Promise<GuestCodeResult>;
   /** Everyone who comes most days. Null until it has been read. */

@@ -1062,3 +1062,38 @@ rule('Daily help: ends with the people who added them', async () => {
   // A society's gate can't let in another's helper.
   await refused(call('otherGate', 'helper_came', '00000000-0000-4000-9000-999999999999', await helperId()), /no_shift/);
 });
+
+rule('Parcels: left at the gate, kept in sight until collected', async () => {
+  await startShift();
+  const delivery = async (to = 'A-102') => call('gate', 'log_visit', `00000000-0000-4000-8000-${String(++entry).padStart(12, '0')}`, await flat(to), 'Ajoy', '9811111111', 'Delivery');
+  const id = await delivery();
+  await refused(call('tapan', 'leave_at_gate', id), /not_allowed/);
+  await refused(call('gate', 'leave_at_gate', id), /not_allowed/);
+  await refused(call('rekha', 'leave_at_gate', await visit()), /not_a_delivery/);
+  await refused(call('rekha', 'collect_parcel', id), /no_such_visit/); // Not a parcel yet.
+  assert.equal(await call('rekha', 'leave_at_gate', id), 'gate');
+  assert.equal(await call('bimal', 'answer_visit', id, true), 'gate'); // The first answer stands.
+  assert.equal(await call('bimal', 'leave_at_gate', id), 'gate');
+
+  await at('2026-12-13T10:00'); // Three days later the guard still sees it, and nothing else from then.
+  assert.deepEqual((await as('gate', 'select id from public.visits')).map((v) => v.id), [id]);
+  assert.equal(await count('farida', 'visits'), 0);
+  await call('gate', 'record_exit', id, true);
+  assert.equal(await count('gate', 'visits'), 0);
+  await call('gate', 'record_exit', id, false);
+  await refused(call('tapan', 'collect_parcel', id), /no_such_visit/);
+  await call('bimal', 'collect_parcel', id);
+  await call('bimal', 'collect_parcel', id, false);
+  await call('bimal', 'collect_parcel', id);
+  await at('2026-12-13T12:00');
+  await refused(call('bimal', 'collect_parcel', id, false), /no_such_visit/);
+
+  // By phone, and changed by phone. Only for a delivery.
+  const second = await delivery();
+  const repair = await visit();
+  await at('2026-12-13T12:02');
+  await refused(call('gate', 'answer_by_phone', repair, 'gate'), /visits_answer_check/);
+  await call('gate', 'answer_by_phone', second, 'gate');
+  await call('gate', 'answer_by_phone', second, 'in');
+  await refused(call('rekha', 'collect_parcel', second), /no_such_visit/);
+});

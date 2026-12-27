@@ -473,12 +473,12 @@ const startShift = async (t: (p: Phrase, ...v: string[]) => string = (p) => p) =
   await tap(t('Start my shift'));
 };
 const pass = (seconds: number) => act(async () => void jest.advanceTimersByTime(seconds * 1000));
-async function ask(block: string, number: string, name: string) {
+async function ask(block: string, number: string, name: string, reason = 'Guest') {
   await tap('New visitor');
   await tap(`Block ${block}`);
   await type(number);
   await tap('Next');
-  await tap('Delivery');
+  await tap(reason);
   await fireEvent.changeText(screen.getByLabelText('Name'), name);
   await tap('Next');
   await type('9811111111');
@@ -587,6 +587,64 @@ test('a flat that says no, and one that never answers', async () => {
   await tap('They said yes');
   expect(screen.getByText('Let them in')).toBeTruthy();
   await tap('Done');
+  expect(screen.getByText('Inside now: 3')).toBeTruthy();
+});
+
+test('a parcel left at the gate: kept for the flat, ticked off, and taken back when that was wrong', async () => {
+  await signIn('9800000202');
+  await tap('See who it is');
+  expect(screen.getByText('A delivery for your home.')).toBeTruthy();
+  await tap('Leave it at the gate');
+  expect(screen.getByText('The guard will keep your parcel')).toBeTruthy();
+  await tap('Done');
+  await fireEvent.press(screen.getByText('Parcels at the gate'));
+  await tap('I have the parcel Ajoy brought');
+  expect(screen.getByText('No parcel is waiting for you.')).toBeTruthy();
+  await pass(1);
+  await tap('Undo');
+  expect(button('I have the parcel Ajoy brought')).toBeTruthy();
+  await pass(1);
+  await tap('I have the parcel Ajoy brought');
+  await tap('Go back');
+  expect(screen.queryByText('Parcels at the gate')).toBeNull();
+  await screen.unmount();
+  kept.clear();
+
+  await signIn('9800000001'); // Arun is here for a repair: nothing to leave.
+  await tap('See who it is');
+  expect(screen.queryByRole('button', { name: 'Leave it at the gate' })).toBeNull();
+  await screen.unmount();
+  kept.clear();
+
+  await signIn('9800000003');
+  await startShift();
+  await ask('B', '402', 'Leela', 'Delivery');
+  await pass(7);
+  expect(screen.getByText('Keep the parcel')).toBeTruthy();
+  expect(screen.getByText('They do not go in.')).toBeTruthy();
+  await tap('Done');
+  expect(screen.getByText('Parcels to collect: 1')).toBeTruthy();
+  expect(screen.getByText('Inside now: 2')).toBeTruthy(); // Leela is not inside.
+  await tap('B-402 has collected the parcel');
+  expect(screen.getByText('B-402 has its parcel.')).toBeTruthy();
+  expect(screen.getByText('Parcels to collect: 0')).toBeTruthy();
+  await tap('Undo');
+  expect(screen.getByText('Parcels to collect: 1')).toBeTruthy();
+
+  await ask('C', '204', 'Omar', 'Delivery'); // By phone, then the flat changes its mind.
+  await pass(61);
+  await tap('Call the flat');
+  await tap('Leave it at the gate');
+  await tap('Done');
+  expect(screen.getByText('Parcels to collect: 2')).toBeTruthy();
+  await tap('A flat changed its answer');
+  await fireEvent.press(screen.getByRole('button', { name: /^Omar, C-204/ }));
+  expect(screen.getByText('What does C-204 say now?')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Keep the parcel' })).toBeNull();
+  await pass(1);
+  await tap('Let them in');
+  await tap('Done');
+  expect(screen.getByText('Parcels to collect: 1')).toBeTruthy();
   expect(screen.getByText('Inside now: 3')).toBeTruthy();
 });
 
@@ -1414,7 +1472,7 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   const look = () => read(screen.toJSON());
   // Names, flats, and the language question, which is always asked in all four languages.
   const society = newSetup().people.map((p) => p.name).join('|');
-  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
+  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
   const t = await signIn('9800000001', language);
   look();
   await tap(t('See who it is'));
@@ -1485,6 +1543,19 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
     kept.clear();
     await signIn('9800000002', language);
   }
+  await screen.unmount();
+  kept.clear();
+  await signIn('9800000202', language);
+  await tap(t('See who it is'));
+  look();
+  await tap(t('Leave it at the gate'));
+  look();
+  await tap(t('Done'));
+  look();
+  await visit('/parcels');
+  look();
+  await tap(t('I have the parcel {0} brought', 'Ajoy'));
+  look();
   await screen.unmount();
   kept.clear();
   await signIn('9800000002', language);
@@ -1573,6 +1644,31 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
     look();
     if (code !== '482913') await tap(t('Clear'));
   }
+  await visit('/gate');
+  await tap(t('New visitor'));
+  await tap(t('Block {0}', 'C'));
+  await type('204');
+  await tap(t('Next'));
+  await tap(t('Delivery'));
+  await fireEvent.changeText(screen.getByLabelText(t('Name')), 'Omar');
+  await tap(t('Next'));
+  await type('9811111111');
+  await tap(t('Ask {0}', 'C-204'));
+  await pass(61);
+  await tap(t('Call the flat'));
+  look();
+  await tap(t('Leave it at the gate'));
+  look();
+  await tap(t('Done'));
+  look();
+  await visit('/visit-change');
+  look();
+  await fireEvent.press(screen.getByRole('button', { name: new RegExp(t('Parcel kept at the gate')) }));
+  look();
+  await visit('/gate');
+  await pass(1);
+  await tap(t('{0} has collected the parcel', 'C-204'));
+  look();
   await visit('/gate-helpers');
   look();
   await tap(t('Record that {0} has come', 'Lakshmi'));

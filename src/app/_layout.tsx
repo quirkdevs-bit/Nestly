@@ -106,6 +106,7 @@ function Screens() {
         <Stack.Screen name="pay" />
         <Stack.Screen name="receipt" />
         <Stack.Screen name="visitor" />
+        <Stack.Screen name="parcels" />
         <Stack.Screen name="alerts" />
         <Stack.Screen name="guests" />
         <Stack.Screen name="guest-name" />

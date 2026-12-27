@@ -3,7 +3,7 @@ import { localIso } from '@/i18n/translate';
 import { server } from '@/server';
 import { load, save } from '@/storage';
 
-import type { ExpectedGuest, FlatAnswer, GuestCodeResult, Reason, ShiftResult, Visit, Visitor } from './types';
+import type { ExpectedGuest, FlatAnswer, GuestCodeResult, Parcel, Reason, ShiftResult, Visit, Visitor, VisitorAnswer } from './types';
 
 // What the gate phone and a flat ask the server about visitors and guest codes.
 
@@ -89,10 +89,18 @@ export async function loadVisitor(flatId: string, flat: string): Promise<Visitor
 }
 
 /** The answer that stands, which is someone else's if they were first. */
-export async function answerVisit(visitId: string, letIn: boolean): Promise<FlatAnswer['result'] | 'away'> {
-  const { data, error } = await server!.rpc('answer_visit', { p_visit: visitId, p_let_in: letIn });
+export async function answerVisit(visitId: string, answer: VisitorAnswer): Promise<FlatAnswer['result'] | 'away'> {
+  const { data, error } = await (answer === 'gate' ? server!.rpc('leave_at_gate', { p_visit: visitId }) : server!.rpc('answer_visit', { p_visit: visitId, p_let_in: answer === 'in' }));
   return error ? 'away' : (data as FlatAnswer['result']);
 }
+
+/** Deliveries left at the gate and not collected yet. */
+export async function loadParcels(flatId: string): Promise<Parcel[]> {
+  const rows = await need(server!.from('visits').select('id, name, logged_at').eq('flat_id', flatId).eq('answer', 'gate').is('left_at', null).order('logged_at'));
+  return rows.map((v) => ({ id: v.id, name: v.name, at: localIso(Date.parse(v.logged_at)) }));
+}
+
+export const collectParcel = async (id: string, collected: boolean) => !(await server!.rpc('collect_parcel', { p_visit: id, p_collected: collected })).error;
 
 /** Alerts for this person come to this phone, in this language. */
 export async function savePhone(address: string, language: string) {

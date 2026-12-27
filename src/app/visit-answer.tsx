@@ -6,7 +6,7 @@ import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { useMessage } from '@/components/message';
 import { BackButton, Body, Button, Footer, Heading, Icon, Problem, Screen } from '@/components/ui';
 import type { FlatAnswer } from '@/data/types';
-import { secondsLeft } from '@/data/visits';
+import { orders, secondsLeft } from '@/data/visits';
 import { useLanguage } from '@/i18n/language';
 import { useSession } from '@/session';
 import { colors, fonts } from '@/theme';
@@ -31,16 +31,18 @@ export default function VisitAnswerScreen() {
 
   if (answer) {
     const allowed = answer.result === 'in';
+    const kept = answer.result === 'gate';
     const done = () => {
       gateWork.finish(visit.id);
       goGate();
     };
     return (
-      <Screen color={allowed ? colors.green : colors.clay} footer={<Footer><Button big kind="light" label={t('Done')} onPress={done} /></Footer>}>
+      <Screen color={allowed ? colors.green : kept ? colors.ink : colors.clay} footer={<Footer><Button big kind="light" label={t('Done')} onPress={done} /></Footer>}>
         <StatusBar style="light" />
         <View accessibilityLiveRegion="assertive" style={styles.answer}>
-          <Icon name={allowed ? 'tick' : 'cross'} color={colors.white} size={104} />
-          <Heading style={styles.answerText}>{t(allowed ? 'Let them in' : 'Do not let in')}</Heading>
+          <Icon name={allowed ? 'tick' : kept ? 'parcel' : 'cross'} color={colors.white} size={104} />
+          <Heading style={styles.answerText}>{t(orders[answer.result])}</Heading>
+          {kept && <Body style={styles.answerDetail}>{t('They do not go in.')}</Body>}
           {answer.result === 'none' && <Body style={styles.answerDetail}>{t('No one answered')}</Body>}
           <Body style={styles.answerDetail}>{t('{0}, {1}', visit.name, visit.flat)}</Body>
         </View>
@@ -61,6 +63,7 @@ export default function VisitAnswerScreen() {
         footer={
           <Footer>
             <Button big label={t('They said yes')} onPress={record('in')} />
+            {visit.reason === 'Delivery' && <Button big kind="other" label={t('Leave it at the gate')} onPress={record('gate')} />}
             <Button big kind="other" label={t('They said no')} onPress={record('out')} />
             <Button big kind="other" label={t('No one answered')} onPress={record('none')} />
           </Footer>

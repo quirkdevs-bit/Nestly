@@ -4,7 +4,7 @@ import { AppState, Platform } from 'react-native';
 import { newExtras } from '@/data/extras';
 import { acceptMissing, askForCode, correctCheck, enterCode, finishChecking, leave, loadAccount, loadChecked, noteReminder, reportPayment, saveCheck, visitorCounts, type OnlineAccount } from '@/data/online';
 import { addPerson, answerJoin, changePhone, holder, moveOut, payBack, setCommittee, undoPayBack } from '@/data/online-people';
-import { answerVisit, cancelGuest, forgetCodes, loadVisitor, makeGuest } from '@/data/online-gate';
+import { answerVisit, cancelGuest, collectParcel, forgetCodes, loadVisitor, makeGuest } from '@/data/online-gate';
 import { addHelper, endHelper, loadHelperDays } from '@/data/online-helpers';
 import { addExpense, addSafety, answerHall, answerProblem, askForHall, cancelExpense, cancelHall, photoLink, publishStatement, readNotices, removeSafety, renewSafety, reporterPhone, seeProblem, sendBills, sendNotice, sendReport, setHall, setMonthlyAmount, setTenantsSeeAccounts, takeDownNotice, writeOpening } from '@/data/online-shared';
 import * as onlineSetup from '@/data/online-setup';
@@ -279,7 +279,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
         leave();
       },
       answerVisitor: async (id, answer) => {
-        const stands = await answerVisit(id, answer === 'in');
+        const stands = await answerVisit(id, answer);
         if (stands !== 'away') refresh(true);
         return stands;
       },
@@ -301,6 +301,8 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
         }
         return result;
       },
+      parcels: account?.parcels ?? [],
+      collectParcel: async ({ id }, collected) => then(await collectParcel(id, collected)),
       helpers: account?.helpers ?? [],
       helperWork: {
         add: async (helper) => (account?.flatId ? then(await addHelper(account.flatId, helper)) : 'away'),

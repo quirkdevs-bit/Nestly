@@ -1,5 +1,7 @@
+import { localIso } from '@/i18n/translate';
+
 import { getFlatReply } from './sample';
-import type { FlatAnswer, Visit } from './types';
+import type { FlatAnswer, Parcel, Visit, Visitor, VisitorAnswer } from './types';
 
 /** How long the guard waits for the app before phoning the flat. */
 export const WAIT_SECONDS = 60;
@@ -30,7 +32,7 @@ export const canChange = (visits: Visit[], now: number) =>
   visits.filter((v) => v.done && !v.leftAt && v.answer && v.answer.how !== 'code' && now - v.answer.at < CHANGE_MS).sort((a, b) => b.answer!.at - a.answer!.at);
 
 /** The new answer still has to be seen by the guard. */
-export const changeAnswer = (visits: Visit[], id: string, result: 'in' | 'out', now: number) =>
+export const changeAnswer = (visits: Visit[], id: string, result: VisitorAnswer, now: number) =>
   visits.map((v) => (v.id === id && canChange([v], now).length ? { ...v, answer: { result, how: 'phone' as const, at: now }, done: false } : v));
 
 /** The guard has seen the answer. Only then does an allowed visitor count as inside. */
@@ -45,3 +47,12 @@ export const setLeft = (visits: Visit[], id: string, leftAt: number | null) => v
 /** Newest first. */
 export const insideNow = (visits: Visit[]) =>
   visits.filter((v) => v.done && v.answer?.result === 'in' && !v.leftAt).sort((a, b) => (b.answer?.at ?? 0) - (a.answer?.at ?? 0));
+
+/** Parcels waiting to be collected, oldest first. */
+export const keptParcels = (visits: Visit[]) =>
+  visits.filter((v) => v.done && v.answer?.result === 'gate' && !v.leftAt).sort((a, b) => a.answer!.at - b.answer!.at);
+
+/** What to tell the guard. */
+export const orders = { in: 'Let them in', out: 'Do not let in', gate: 'Keep the parcel', none: 'Do not let in' } as const satisfies Record<FlatAnswer['result'], string>;
+
+export const newParcel = ({ id, name }: Visitor): Parcel => ({ id, name, at: localIso(Date.now()) });

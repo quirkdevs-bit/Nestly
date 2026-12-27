@@ -5,11 +5,11 @@ import { saveLong } from '@/storage';
 import { accountMonths } from './expenses';
 import { loadPeople, type People } from './online-people';
 import { loadSetup, type OnlineSetup } from './online-setup';
-import { loadGuests, loadVisitor } from './online-gate';
+import { loadGuests, loadParcels, loadVisitor } from './online-gate';
 import { loadAccounts, loadHall, loadNotices, loadProblems, loadSafety, type Accounts, type Names } from './online-shared';
 import { earlierDues, newSetup, readyForBills } from './setup';
 import { loadHelpers } from './online-helpers';
-import type { Billing, CheckedPayment, CheckResult, CheckSaved, CommitteeData, ExpectedGuest, Extras, Gate, Helper, HomeData, Notice, PaymentReport, Person, Problem, Receipt, ReminderSaved, SafetyItem } from './types';
+import type { Billing, CheckedPayment, CheckResult, CheckSaved, CommitteeData, ExpectedGuest, Extras, Gate, Helper, HomeData, Notice, Parcel, PaymentReport, Person, Problem, Receipt, ReminderSaved, SafetyItem } from './types';
 
 // Everything the app asks the server. The database decides what comes back and refuses what is not allowed.
 
@@ -42,6 +42,7 @@ export type OnlineAccount = {
   receipt: Receipt | null;
   payment: 'waiting' | 'missing' | null;
   guests: ExpectedGuest[];
+  parcels: Parcel[];
   helpers: Helper[];
   /** For a gate phone: how the server knows each flat. */
   flatIds: Record<string, string>;
@@ -96,7 +97,7 @@ export async function loadAccount(): Promise<OnlineAccount | null> {
   return entry?.person_id ? loadPerson(entry.person_id, phone) : null;
 }
 
-const nothing = { person: null, gate: null, flatId: null, societyId: null, notices: [], problems: [], hall: { on: false, charge: 0, bookings: [] }, safety: [], societyName: '', billing: null, tenantsSeeAccounts: false, accounts: null, people: null, setup: null, home: null, receipt: null, payment: null, guests: [], helpers: [], flatIds: {}, society: null };
+const nothing = { person: null, gate: null, flatId: null, societyId: null, notices: [], problems: [], hall: { on: false, charge: 0, bookings: [] }, safety: [], societyName: '', billing: null, tenantsSeeAccounts: false, accounts: null, people: null, setup: null, home: null, receipt: null, payment: null, guests: [], parcels: [], helpers: [], flatIds: {}, society: null };
 
 async function loadGate(id: string, phone: string): Promise<OnlineAccount | null> {
   const [[gate], guards, flats] = await Promise.all([need(server!.from('gates').select('number').eq('id', id)), need(server!.from('guards').select('id, name').is('ended_on', null).order('name')), need(server!.from('flats').select('id, name').order('block').order('number'))]);
@@ -122,7 +123,7 @@ async function loadPerson(id: string, phone: string): Promise<OnlineAccount | nu
   if (!who || !own) return null;
   const names: Names = Object.fromEntries(people.map((p) => [p.id, p.name]));
   const flat = own.flats.name;
-  const [visitor, guests, helpers, notices, problems, hall, safety, accounts, listed, setup] = await Promise.all([loadVisitor(own.flat_id, flat), loadGuests(own.flat_id), own.lives_here ? loadHelpers(own.flat_id) : [], loadNotices(id, names), loadProblems(names), loadHall(settings, names), loadSafety(names), loadAccounts(accountMonths(todayIso()), membership.length > 0, names), membership.length ? loadPeople(names) : null, membership.length && !last && settings ? loadSetup(id, !!society?.opened_at, settings) : null]);
+  const [visitor, guests, parcels, helpers, notices, problems, hall, safety, accounts, listed, setup] = await Promise.all([loadVisitor(own.flat_id, flat), loadGuests(own.flat_id), own.lives_here ? loadParcels(own.flat_id) : [], own.lives_here ? loadHelpers(own.flat_id) : [], loadNotices(id, names), loadProblems(names), loadHall(settings, names), loadSafety(names), loadAccounts(accountMonths(todayIso()), membership.length > 0, names), membership.length ? loadPeople(names) : null, membership.length && !last && settings ? loadSetup(id, !!society?.opened_at, settings) : null]);
   const first = setup && { ...newSetup(), ...setup.state };
   const bill = dues.find((d) => d.flat_id === own.flat_id);
   return {
@@ -152,6 +153,7 @@ async function loadPerson(id: string, phone: string): Promise<OnlineAccount | nu
       visitor,
     },
     guests,
+    parcels,
     helpers,
     // Asked for after my_dues, which gives the receipts that are ready.
     receipt: await loadReceipt(own.flat_id, flat),

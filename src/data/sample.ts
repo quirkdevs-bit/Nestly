@@ -46,7 +46,7 @@ const unpaid = {
 };
 const unpaidFlats = Object.entries(unpaid).flatMap(([block, flats]) => flats.map((n) => `${block}-${n}`));
 
-const visitors: Visitor[] = [{ id: 'v1', name: 'Arun', reason: 'Repair', flat: 'B-402', guardName: 'Ramesh' }];
+const visitors: Visitor[] = [{ id: 'v1', name: 'Arun', reason: 'Repair', flat: 'B-402', guardName: 'Ramesh' }, { id: 'v2', name: 'Ajoy', reason: 'Delivery', flat: 'B-104', guardName: 'Ramesh' }];
 
 const receipts: Receipt[] = [
   { flat: 'B-402', month: '2026-11', amount: MONTHLY, earlier: 0, paidBy: 'Sarah', paidOn: '2026-11-04', number: 'GV-2026-1183' },
@@ -256,11 +256,11 @@ export function getVisits(account: Account | null): Visit[] {
 export const getVisitorCounts = (person: Person) =>
   [6, 21, 34, 29, 17, 15, 19, 16, 20, 31, 27, 14, 18, 0].map((visits, i) => ({ date: addDays(todayIso(), -i), visits: person.committee && person.society === 'running' ? visits : 0 }));
 
-/** Stands in for the flat's own phone: block A says yes and block B says no after 6 seconds; block C never answers. */
-export function getFlatReply({ flat, askedAt }: Visit, now: number): FlatAnswer | null {
+/** Stands in for the flat's own phone: block A says yes and block B says no after 6 seconds, or wants a delivery left at the gate; block C never answers. */
+export function getFlatReply({ flat, reason, askedAt }: Visit, now: number): FlatAnswer | null {
   const at = askedAt + 6000;
   if (now < at || flat.startsWith('C')) return null;
-  return { result: flat.startsWith('A') ? 'in' : 'out', how: 'app', at };
+  return { result: flat.startsWith('A') ? 'in' : reason === 'Delivery' ? 'gate' : 'out', how: 'app', at };
 }
 
 const guestCodes = [

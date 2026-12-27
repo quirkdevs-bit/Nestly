@@ -15,7 +15,7 @@ import { useCall } from '@/use-call';
 
 export default function HomeScreen() {
   const { t, day } = useLanguage();
-  const { person, access, guests, helpers, payment, home, receipt, extras, alerts } = useSession();
+  const { person, access, guests, parcels, helpers, payment, home, receipt, extras, alerts } = useSession();
   const call = useCall();
   if (!person || !home) return null;
 
@@ -80,6 +80,7 @@ export default function HomeScreen() {
       <Heading>{t(greeting(new Date().getHours()), person.name)}</Heading>
       {now}
       <View>
+        {!!parcels.length && <ListRow label={t('Parcels at the gate')} note={parcels.map((p) => p.name).join(', ')} onPress={() => router.push('/parcels')} />}
         {access.shared && <ListRow label={t('Notices')} note={unread && !noticeFirst ? startOf(unread) : undefined} onPress={() => router.push('/notices')} />}
         <ListRow label={t('Maintenance')} note={maintenance()} onPress={pay} />
         {access.accounts && <ListRow label={t('Society accounts')} onPress={() => router.push('/accounts')} />}

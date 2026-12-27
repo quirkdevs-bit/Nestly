@@ -4,13 +4,13 @@ import { answerJoin, askToJoin, canMoveOut, changePhone, checkCode, checkGuestCo
 import type { AskResult, EnterResult } from '@/data/online';
 import { acceptMissing, checkedPayments, checkPayment, correctPayment, ownPaymentState, reportPayment } from '@/data/payments';
 import { addGuard, addPerson, answerUpi, checkOldDue, earlierDues, FIRST_PERSON, lastBilled, NEW_SOCIETY, newFlats, newSetup, openSociety, readyForBills, removeGuard, removePerson, sendBills, setGuardPin, setKind, setMonthlyAmount, setRole, undoOldDue, undoPeople, writeUpi } from '@/data/setup';
-import type { Alerts, Billing, CheckResult, Checks, CheckSaved, CommitteeData, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, Helper, HelperDay, HomeData, HomeKind, OtherMoney, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
+import type { Alerts, Billing, CheckResult, Checks, CheckSaved, CommitteeData, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, Helper, HelperDay, HomeData, HomeKind, OtherMoney, Parcel, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
 import { creditToHold, holdCredit, payBack, undoPayBack } from '@/data/credits';
 import { addExpense, cancelExpense, canSeeAccounts, setTenantsSeeAccounts } from '@/data/expenses';
 import { newExtras } from '@/data/extras';
 import { addHelper, daysOf, endHelper, helperCame, helperLeft, helpersAtGate, helpersOf, newHelp, undoCame } from '@/data/helpers';
 import { answerRequest, askForHall, cancelBooking, setHall } from '@/data/hall';
-import { answerOf, changeAnswer, finish, newVisit, recordCall, setLeft } from '@/data/visits';
+import { answerOf, changeAnswer, finish, newParcel, newVisit, recordCall, setLeft } from '@/data/visits';
 import { foundIn } from '@/data/summary';
 import { draftStatement, publishStatement, writeOpening } from '@/data/statements';
 import { markNoticesRead, sendNotice, takeDownNotice } from '@/data/notices';
@@ -114,6 +114,9 @@ export type SessionValue = Session & {
   /** `taken`: it was used or cancelled already. */
   cancelGuest: (id: string) => Promise<'saved' | 'taken' | 'away'>;
   makeGuest: (name: string) => Promise<ExpectedGuest | 'many' | 'away'>;
+  /** Kept at the gate for this flat, oldest first. */
+  parcels: Parcel[];
+  collectParcel: (parcel: Parcel, collected: boolean) => Promise<boolean>;
   /** People who come to this flat most days. */
   helpers: Helper[];
   helperWork: {
@@ -161,6 +164,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [guardId, setGuardId] = useState<string | null>(null);
   const [visitorAnswer, setVisitorAnswer] = useState<VisitorAnswer | null>(null);
   const [guests, setGuests] = useState<ExpectedGuest[]>([]);
+  const [parcels, setParcels] = useState<Parcel[]>([]);
   const [payment, setPayment] = useState<PaymentReport | null>(null);
   const [checks, setChecks] = useState<Checks>({});
   const [reminded, setReminded] = useState<string[]>([]);
@@ -192,6 +196,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setGuardId(null);
       setVisitorAnswer(null);
       setGuests([]);
+      setParcels([]);
       setPayment(null);
       setChecks({});
       setReminded([]);
@@ -228,7 +233,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       access: accessFor(session),
       answerVisitor: async (_, answer) => {
         setVisitorAnswer(answer);
+        const visitor = person && getHome(person, setup).visitor;
+        if (visitor && answer === 'gate') setParcels([newParcel(visitor)]);
         return answer;
+      },
+      parcels,
+      collectParcel: async (parcel, collected) => {
+        setParcels((all) => [...all.filter((p) => p.id !== parcel.id), ...(collected ? [] : [parcel])]);
+        return true;
       },
       guests,
       makeGuest: async (name) => {
@@ -539,7 +551,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setNewPerson,
       signOut: () => change(null),
     };
-  }, [account, guardId, visitorAnswer, guests, payment, checks, reminded, visits, draft, setup, societies, newPerson, help, ready]);
+  }, [account, guardId, visitorAnswer, guests, parcels, payment, checks, reminded, visits, draft, setup, societies, newPerson, help, ready]);
   return <SessionContext value={value}>{children}</SessionContext>;
 }
 
