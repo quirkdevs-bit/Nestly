@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Linking, Share } from 'react-native';
+import { AppState, Linking, Share } from 'react-native';
 
 import { pictureType } from '@/data/online-shared';
 import * as PhoneAlerts from '@/phone-alerts';
@@ -44,7 +44,7 @@ jest.mock('@/photo', () => {
 
 // A stand-in for the server: made-up rows, and a switch for the internet.
 jest.mock('@/server', () => {
-  const state = { phone: null as string | null, down: false, payment: null as string | null, tables: {} as Record<string, Record<string, unknown>[]>, calls: [] as [string, unknown][], refuse: {} as Record<string, string>, dues: [] as unknown[], lost: null as string | null, uploads: [] as [string, unknown][], taken: [] as Record<string, unknown>[], accounts: false, returnedIn: '', month: '', spent: 0, toCall: [] as unknown[], codeResult: 'wrong' };
+  const state = { phone: null as string | null, down: false, payment: null as string | null, tables: {} as Record<string, Record<string, unknown>[]>, calls: [] as [string, unknown][], refuse: {} as Record<string, string>, dues: [] as unknown[], lost: null as string | null, uploads: [] as [string, unknown][], taken: [] as Record<string, unknown>[], accounts: false, returnedIn: '', month: '', spent: 0, toCall: [] as unknown[], codeResult: 'wrong', waits: null as Promise<void> | null };
   const failed = { data: null, error: { message: 'fetch failed', status: 0 } };
   const from = (table: string) => {
     const wanted: [string, unknown][] = [];
@@ -284,7 +284,7 @@ jest.mock('@/server', () => {
       auth: {
         startAutoRefresh: () => {},
         stopAutoRefresh: () => {},
-        getSession: async () => ({ data: { session: state.phone && { user: { phone: state.phone } } }, error: null }),
+        getSession: async () => (await state.waits, { data: { session: state.phone && { user: { phone: state.phone } } }, error: null }),
         signInWithOtp: async ({ phone }: { phone: string }) => (state.down ? { error: { message: 'fetch failed', status: 0 } } : { error: state.tables.sign_ins.some((s) => s.phone === phone) ? null : { message: 'not_listed', status: 403 } }),
         verifyOtp: async ({ phone, token }: { phone: string; token: string }) => {
           if (state.down) return { error: { message: 'fetch failed', status: 0 } };
@@ -298,7 +298,7 @@ jest.mock('@/server', () => {
   };
 });
 
-type State = { phone: string | null; down: boolean; payment: string | null; tables: Record<string, Record<string, unknown>[]>; calls: [string, unknown][]; refuse: Record<string, string>; dues: unknown[]; lost: string | null; uploads: [string, unknown][]; taken: Record<string, unknown>[]; accounts: boolean; returnedIn: string; month: string; spent: number; toCall: unknown[]; codeResult: string };
+type State = { phone: string | null; down: boolean; payment: string | null; tables: Record<string, Record<string, unknown>[]>; calls: [string, unknown][]; refuse: Record<string, string>; dues: unknown[]; lost: string | null; uploads: [string, unknown][]; taken: Record<string, unknown>[]; accounts: boolean; returnedIn: string; month: string; spent: number; toCall: unknown[]; codeResult: string; waits: Promise<void> | null };
 const { state } = server as unknown as { state: State };
 const { phone } = PhoneAlerts as unknown as { phone: { allowed: string; answer: string; onTap: (kind: string) => void; cleared: number; given: number; kinds: string[] } };
 const { kept } = SecureStore as unknown as { kept: Map<string, string> };
@@ -345,6 +345,7 @@ beforeEach(() => {
     spent: 200000,
     toCall: [],
     codeResult: 'wrong',
+    waits: null,
     tables: {
       visits: [],
       emergency_contacts: [],
@@ -2055,4 +2056,37 @@ test('emergency: the numbers ring, also when the app opens without internet, and
   await act(async () => router.push('/me'));
   await tap('Sign out');
   expect([...kept].filter(([, value]) => value.includes('9833333333'))).toEqual([]);
+});
+
+test('emergency: without internet the calls are there although the phone reports the app in front as it opens', async () => {
+  await signIn('9800000001');
+  await screen.unmount();
+  state.down = true;
+  let front = (_: string) => {};
+  const usual = AppState.addEventListener;
+  AppState.addEventListener = ((_: string, listener: typeof front) => {
+    front = listener;
+    listener('active');
+    return { remove: () => {} };
+  }) as typeof usual;
+  await open();
+  expect(button('Try again')).toBeTruthy();
+  expect(button('Call the guard')).toBeTruthy();
+  state.down = false;
+  await act(async () => front('active'));
+  expect(screen.getByText(/Sarah/)).toBeTruthy(); // It comes back by itself.
+  await screen.unmount();
+  AppState.addEventListener = usual;
+});
+
+test('emergency: the calls do not wait for a sign-in that takes long to renew', async () => {
+  await signIn('9800000001');
+  await screen.unmount();
+  let answer = () => {};
+  state.waits = new Promise<void>((done) => (answer = done));
+  await open();
+  await pass(6500);
+  expect(button('Call 112')).toBeTruthy();
+  await act(async () => answer());
+  expect(screen.getByText(/Sarah/)).toBeTruthy();
 });

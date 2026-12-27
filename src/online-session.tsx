@@ -21,6 +21,7 @@ import { useAlerts } from '@/use-alerts';
 
 /** How often an open home looks for someone at the gate, and reads everything else again. */
 const VISITOR_MS = 5000;
+const OPENING_MS = 6000;
 const EVERYTHING_MS = 60_000;
 const noFlats = {};
 
@@ -47,12 +48,16 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
   /** Counts what was asked for, so that a slow answer never replaces a newer one or signs someone back in. */
   const asked = useRef(0);
 
+  /** Whether there is anything on the screen that a failed read could keep. */
+  const loaded = useRef(false);
+
   /** Reads everything again. `quiet` keeps what is on the screen when the server can't be reached. */
   const refresh = useCallback(async (quiet = false) => {
     const mine = ++asked.current;
     try {
       const next = await loadAccount();
       if (mine !== asked.current) return;
+      loaded.current = !!next;
       setAccount(next);
       setAway(false);
       // Answered on another phone, or by the guard's call.
@@ -65,10 +70,20 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
       setReady(true);
       return !!next;
     } catch {
-      if (mine === asked.current && !quiet) setAway(true);
+      if (mine !== asked.current) return; // The newer question decides what to show.
+      if (!quiet || !loaded.current) setAway(true);
     }
     setReady(true);
   }, []);
+  // Without internet, renewing a sign-in can take half a minute. The emergency calls must not wait for that: the page goes away by itself if the answer still comes.
+  useEffect(() => {
+    if (ready) return;
+    const enough = setTimeout(() => {
+      setAway(true);
+      setReady(true);
+    }, OPENING_MS);
+    return () => clearTimeout(enough);
+  }, [ready]);
   // A shift may end because the committee took the guard off the list, so the names are read again.
   const noShift = !!account?.gate && !gateWork.guardId;
   useEffect(() => {
@@ -279,6 +294,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
       signOut: () => {
         alerts.stop(); // First, while the server still knows who this is.
         asked.current++;
+        loaded.current = false;
         setAccount(null);
         setSaid(null);
         setChecks({});

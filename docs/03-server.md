@@ -54,6 +54,7 @@ It opens at http://localhost:8082. Use 9800000001 (Sarah), 9800000002 (Anita) or
 - **Emergency** (`20261227160000_emergency.sql`, on the project since 27 December 2026): a button on every resident's home opens "Who do you want to call?" (`src/app/emergency.tsx`) with the guard, one family member and 112. Opening it calls nobody, and each call opens the phone's dialler, where the person still presses call.
   - The family member is each person's own choice. Nobody else can read it, and it isn't kept in the record of changes. It is erased when the person moves out.
   - The phone keeps its own copy of the numbers (`src/data/emergency.ts`), so that the same buttons are there when the app opens without internet. Signing out removes it.
+  - The app waits at most 6 seconds for the server when it opens (`src/online-session.tsx`), because renewing a sign-in without internet can take half a minute. After that the emergency calls are shown, and the home screen follows if the answer still comes.
   - Not built: an alarm on the gate phone. It could come late or not at all, and people might rely on it.
 - **Calls:** "Call the guard" and "Call" the secretary open the phone's dialler with the real number (`src/use-call.ts`). The guard's is the first gate's phone, the secretary's the longest-serving committee member. A browser shows the number instead.
 - **Visitors each day** (`src/app/visitor-days.tsx`) shows the committee how many came on each of the last 14 days, from `visit_counts`. It is asked for when the screen opens, not every minute.
