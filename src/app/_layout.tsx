@@ -110,6 +110,11 @@ function Screens() {
         <Stack.Screen name="guests" />
         <Stack.Screen name="guest-name" />
         <Stack.Screen name="guest-pass" />
+        <Stack.Screen name="helpers" />
+        <Stack.Screen name="helper-kind" />
+        <Stack.Screen name="helper-name" />
+        <Stack.Screen name="helper-phone" />
+        <Stack.Screen name="helper" />
       </Stack.Protected>
       <Stack.Protected guard={access.shared} redirectTo={landing}>
         <Stack.Screen name="notices" />
@@ -188,6 +193,7 @@ function Screens() {
         <Stack.Screen name="visit-answer" />
         <Stack.Screen name="visit-change" />
         <Stack.Screen name="guest-code" />
+        <Stack.Screen name="gate-helpers" />
       </Stack.Protected>
       <Stack.Protected guard={access.resident || access.guard || access.setup} redirectTo={landing}>
         <Stack.Screen name="me" />

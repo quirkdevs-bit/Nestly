@@ -1,8 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Text } from '@/components/text';
+import { PersonRow } from '@/components/person-row';
 import { GateScene } from '@/components/scenes';
 import { useMessage } from '@/components/message';
 import { Body, Button, Heading, LanguageButton, NowCard, Problem, Screen, UndoBar } from '@/components/ui';
@@ -18,7 +18,7 @@ import { useOnce } from '@/use-once';
 export default function GateScreen() {
   const { t, when, clock } = useLanguage();
   const { gate, guard, gateWork, setDraft } = useSession();
-  const { visits, answerOf, setLeft, stale } = gateWork;
+  const { visits, answerOf, setLeft, stale, helpers } = gateWork;
   const show = useMessage();
   const [justLeft, setJustLeft] = useState<Visit | null>(null);
   const once = useOnce(); // The next person in the list looks much like the last.
@@ -28,6 +28,7 @@ export default function GateScreen() {
   if (!gate || !guard) return null;
 
   const inside = insideNow(visits);
+  const helping = helpers?.filter((h) => h.inside).length;
   const newVisitor = () => {
     setDraft({});
     router.push('/visit-flat');
@@ -72,24 +73,13 @@ export default function GateScreen() {
       ))}
       <Button big label={t('New visitor')} onPress={newVisitor} />
       <Button big kind="other" label={t('Guest has a code')} onPress={() => router.push('/guest-code')} />
+      <Button big kind="other" label={helping ? t('Daily help, {0} inside', helping) : t('Daily help')} onPress={() => router.push('/gate-helpers')} />
       {canChange(visits, now).length > 0 && <Button big kind="other" label={t('A flat changed its answer')} onPress={() => router.push('/visit-change')} />}
       <Body style={styles.title}>{inside.length ? t('Inside now: {0}', inside.length) : t('Nobody is inside now')}</Body>
       {justLeft && <UndoBar text={t('{0} has left.', justLeft.name)} onUndo={undo} />}
       <View>
         {inside.map((visit) => (
-          <View key={visit.id} style={styles.visitor}>
-            <View style={{ flex: 1 }}>
-              <Body style={styles.name}>{t('{0}, {1}', visit.name, visit.flat)}</Body>
-              <Body style={{ fontSize: 18, lineHeight: 26 }}>{cameAt(visit)}</Body>
-            </View>
-            <Pressable
-              role="button"
-              aria-label={t('Record that {0} has left', visit.name)}
-              onPress={leave(visit)}
-              style={({ pressed }) => [styles.left, pressed && { opacity: 0.7 }]}>
-              <Text style={styles.leftText}>{t('Left')}</Text>
-            </Pressable>
-          </View>
+          <PersonRow key={visit.id} title={t('{0}, {1}', visit.name, visit.flat)} detail={cameAt(visit)} action={t('Left')} spoken={t('Record that {0} has left', visit.name)} onPress={leave(visit)} />
         ))}
       </View>
     </Screen>
@@ -98,8 +88,4 @@ export default function GateScreen() {
 
 const styles = StyleSheet.create({
   title: { fontFamily: fonts.strong, fontSize: 21, color: colors.ink, marginTop: 6 },
-  visitor: { borderTopWidth: 1, borderTopColor: colors.line, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  name: { fontFamily: fonts.strong, fontSize: 21, color: colors.ink },
-  left: { minHeight: 62, borderRadius: 14, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: 18, justifyContent: 'center' },
-  leftText: { fontFamily: fonts.strong, fontSize: 19, lineHeight: 27, color: colors.ink },
 });

@@ -634,6 +634,87 @@ test('guard records an exit, can undo it, and the next guard sees who is inside'
   expect(screen.queryByText('Priya, C-204')).toBeNull();
 });
 
+test('daily help: a home adds someone, the guard lets them in with one tap, and the home sees the day', async () => {
+  await signIn('9800000001');
+  await fireEvent.press(screen.getByText('Daily help'));
+  expect(screen).toHavePathname('/helpers');
+  await tap('Add another person');
+  await tap('Driver');
+  await tap('Next');
+  expect(screen.getByText('Write their name.')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Their name'), ' Hari ');
+  await tap('Next');
+  await type('9800000301');
+  await tap('Add them');
+  expect(screen.getByText('This number is already on your list.')).toBeTruthy();
+  await tap('Clear');
+  await type('98');
+  await tap('Add them');
+  expect(screen.getByText('The phone number needs 10 digits.')).toBeTruthy();
+  await tap('Clear');
+  await pass(1);
+  await type('9800000310');
+  await tap('Add them');
+  expect(screen).toHavePathname('/helpers');
+  expect(screen.getByText('The guard can now let Hari in.')).toBeTruthy();
+  await act(async () => router.back());
+  expect(screen).toHavePathname('/home'); // Back can't add them again.
+  await visit('/me');
+  await tap('Sign out');
+
+  await enter('9800000003');
+  await tap('Ramesh');
+  await type('1234');
+  await tap('Start my shift');
+  await visit('/helpers');
+  expect(screen).toHavePathname('/gate');
+  await tap('Daily help');
+  expect(screen.getByText('House help, B-402, B-203')).toBeTruthy(); // One person, two homes, one row.
+  expect(screen.queryByText(/9800000310/)).toBeNull();
+  await tap('Record that Jonali has come'); // The wrong name.
+  expect(screen.getByText('Jonali has come in.')).toBeTruthy();
+  await pass(1);
+  await tap('Undo');
+  expect(button('Record that Jonali has come')).toBeTruthy();
+  await pass(1);
+  await tap('Record that Hari has come');
+  await fireEvent.press(button('Record that Hari has left')); // A double tap.
+  expect(button('Record that Hari has left')).toBeTruthy();
+  await tap('Go back');
+  expect(button('Daily help, 1 inside')).toBeTruthy();
+  await pass(3600);
+  await tap('Daily help, 1 inside');
+  await tap('Record that Hari has left');
+  expect(screen.getByText('Hari has left.')).toBeTruthy();
+  await tap('Go back');
+  await visit('/me');
+  await tap('End my shift');
+  await screen.unmount();
+});
+
+test('daily help: the days they came, and taking them off the list', async () => {
+  await signIn('9800000001');
+  await visit('/helper?id=h3'); // Another flat's.
+  expect(screen).toHavePathname('/home');
+  await visit('/helper?id=h1');
+  await act(async () => {});
+  expect(screen.getByText('December: came on 19 days')).toBeTruthy(); // 1 to 22 December without three Sundays.
+  expect(screen.getAllByText('7:10 in the morning to 9:10 in the morning')).toHaveLength(19);
+  await tap('See November');
+  expect(screen.getByText(/^November: came on/)).toBeTruthy();
+  await tap('They no longer come');
+  await pass(1);
+  await tap('No, keep them');
+  await pass(1);
+  await tap('They no longer come');
+  await pass(1);
+  await tap('Yes, take them off');
+  expect(screen).toHavePathname('/home');
+  expect(screen.getByText('Lakshmi is off your list.')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Daily help'));
+  expect(screen).toHavePathname('/helper-kind');
+});
+
 test('stays signed in after a restart, and signing out forgets it', async () => {
   await signIn('9800000001', 'bn');
   await screen.unmount();
@@ -1333,7 +1414,7 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   const look = () => read(screen.toJSON());
   // Names, flats, and the language question, which is always asked in all four languages.
   const society = newSetup().people.map((p) => p.name).join('|');
-  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
+  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
   const t = await signIn('9800000001', language);
   look();
   await tap(t('See who it is'));
@@ -1355,6 +1436,33 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   await tap(t('No, keep it'));
   await tap(t('Done'));
   await fireEvent.press(screen.getByText(t('I am expecting someone')));
+  look();
+  await tap(t('Go back'));
+  await visit('/helpers');
+  look();
+  await fireEvent.press(screen.getByText('Lakshmi'));
+  await act(async () => {});
+  look();
+  await tap(t('Call {0}', 'Lakshmi'));
+  look();
+  await tap(t('See {0}', t('{0} November').trim()));
+  look();
+  await tap(t('They no longer come'));
+  look();
+  await pass(1);
+  await tap(t('Yes, take them off'));
+  look();
+  await fireEvent.press(screen.getByText(t('Daily help')));
+  look(); // Nobody on the list: straight to the question.
+  await tap(t('Cook'));
+  await tap(t('Next'));
+  look();
+  await fireEvent.changeText(screen.getByLabelText(t('Their name')), 'Omar');
+  await tap(t('Next'));
+  await tap(t('Add them'));
+  look();
+  await type('9800000309');
+  await tap(t('Add them'));
   look();
   await tap(t('Go back'));
   for (const answer of ['Yes, it did', 'I am not sure'] as const) {
@@ -1465,6 +1573,15 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
     look();
     if (code !== '482913') await tap(t('Clear'));
   }
+  await visit('/gate-helpers');
+  look();
+  await tap(t('Record that {0} has come', 'Lakshmi'));
+  look();
+  await visit('/gate');
+  look();
+  await visit('/gate-helpers');
+  await tap(t('Record that {0} has left', 'Lakshmi'));
+  look();
   // A flat calls back, then changes its answer once more.
   await visit('/visit-change');
   look();

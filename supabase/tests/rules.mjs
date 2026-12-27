@@ -28,6 +28,9 @@ async function pay(amount = 500000, reference = null) {
 const startShift = () => call('gate', 'start_shift', w.guard, '1234');
 let entry = 0;
 const visit = async (to = 'A-102', name = 'Arun') => call('gate', 'log_visit', `00000000-0000-4000-8000-${String(++entry).padStart(12, '0')}`, await flat(to), name, '9811111111', 'Repair');
+const helper = async (who, home = 'A-102', name = 'Lakshmi', phone = '9822222222') => call(who, 'add_helper', await flat(home), name, phone, 'House help');
+const helperId = (phone = '9822222222') => one('select id from public.helpers where phone = $1', [phone]);
+const helperCame = async (phone) => call('gate', 'helper_came', `00000000-0000-4000-9000-${String(++entry).padStart(12, '0')}`, await helperId(phone));
 async function expense(amount = 100000, day = '2026-12-05', file = 'one.jpg') {
   const photo = `${ids.green}/${file}`;
   await upload('farida', 'bills', photo);
@@ -48,6 +51,8 @@ async function fill() {
   await startShift();
   await visit();
   await call('rekha', 'make_guest_code', await flat('A-102'), 'Nilima');
+  await helper('rekha');
+  await helperCame();
   await call('rekha', 'report_problem', await flat('A-102'), 'Water', 'flat', '', null);
   await call('farida', 'send_notice', 'No water on 5 January.');
   await call('rekha', 'read_notices');
@@ -126,7 +131,7 @@ rule('5. Nobody checks a payment from their own flat', async () => {
 
 rule('6. A gate sees no money, problems or numbers, except one for a waiting visitor', async () => {
   await fill();
-  for (const table of tables.filter((x) => !['societies', 'flats', 'gates', 'guards', 'shifts', 'visits', 'sign_ins'].includes(x))) assert.equal(await count('gate', table), 0, table);
+  for (const table of tables.filter((x) => !['societies', 'flats', 'gates', 'guards', 'shifts', 'visits', 'helper_homes', 'helper_visits', 'sign_ins'].includes(x))) assert.equal(await count('gate', table), 0, table);
   assert.deepEqual((await as('gate', 'select phone from public.sign_ins')).map((s) => s.phone), [`91${people.gate}`]);
   const id = await visit();
   assert.equal((await as('gate', 'select * from public.number_to_call($1)', [id]))[0].phone, people.bimal);
@@ -984,4 +989,76 @@ test('The made-up society that is not set up yet loads once, beside the other on
   } finally {
     await db.close();
   }
+});
+
+rule('Daily help: a flat adds them, the guard lets them in, and only their flats see the days', async () => {
+  await refused(helper('asha', 'A-103'), /not_allowed/); // Owns it, lives elsewhere.
+  await refused(helper('rekha', 'A-103'), /not_allowed/);
+  await refused(helper('gate'), /not_allowed/);
+  await refused(helper('rekha', 'A-102', 'Lakshmi', '12345'), /wrong_phone/);
+  const home = await helper('rekha');
+  await refused(helper('bimal'), /already_listed/); // Same flat, same number.
+  await helper('tapan', 'A-103', 'Lakshmi di');
+  assert.equal(await one('select count(*)::int from public.helpers'), 1);
+
+  await refused(helperCame(), /no_shift/);
+  assert.equal(await count('gate', 'helper_homes'), 0);
+  await startShift();
+  assert.deepEqual([await count('gate', 'helper_homes'), await count('gate', 'helpers')], [2, 0]); // Names and flats, not the number.
+  const came = await helperCame();
+  assert.equal(await helperCame(), came); // Inside already.
+  await refused(call('rekha', 'helper_left', came, true), /no_shift/);
+
+  // Each flat sees its own name for them, the number and the day.
+  for (const [who, name] of [['rekha', 'Lakshmi'], ['bimal', 'Lakshmi'], ['tapan', 'Lakshmi di']]) {
+    assert.deepEqual((await as(who, 'select name from public.helper_homes')).map((r) => r.name), [name]);
+    assert.deepEqual([await count(who, 'helpers'), await count(who, 'helper_visits')], [1, 1]);
+  }
+  for (const who of ['farida', 'asha', 'other', 'stranger', 'otherGate']) {
+    for (const table of ['helpers', 'helper_homes', 'helper_visits']) assert.equal(await count(who, table), 0, `${who} sees no ${table}`);
+  }
+  assert.deepEqual(await as('farida', `select * from public.changes where record like 'helper%'`), []); // Not through the record either.
+
+  await at('2026-12-10T12:00');
+  await call('gate', 'helper_left', came, true);
+  await call('gate', 'helper_left', came, false);
+  await call('gate', 'helper_left', came, true);
+  const again = await helperCame(); // Twice a day is usual.
+  assert.notEqual(again, came);
+  await call('gate', 'undo_helper_came', again);
+  await refused(call('gate', 'undo_helper_came', came), /no_such_visit/);
+  assert.equal(await count('rekha', 'helper_visits'), 1);
+
+  await refused(call('tapan', 'end_helper', home), /no_such_helper/);
+  await call('bimal', 'end_helper', home);
+  assert.deepEqual([await count('rekha', 'helpers'), await count('rekha', 'helper_visits'), await count('tapan', 'helper_visits')], [0, 0, 1]);
+  await helperCame(); // Still works for A-103.
+});
+
+rule('Daily help: a forgotten exit does not block the next day', async () => {
+  await helper('rekha');
+  await startShift();
+  const first = await helperCame();
+  await at('2026-12-11T09:00');
+  assert.notEqual(await helperCame(), first);
+  await refused(call('gate', 'helper_left', '00000000-0000-4000-8000-000000000000', true), /no_such_visit/);
+});
+
+rule('Daily help: ends with the people who added them', async () => {
+  await helper('tapan', 'A-103');
+  await startShift();
+  await helperCame();
+  await at('2026-12-15T10:00');
+  await call('farida', 'end_person', await person('tapan'));
+  await refused(helperCame(), /no_such_helper/);
+  assert.equal(await count('gate', 'helper_homes'), 0);
+  // The next people in the flat start with nobody, and may add the same person.
+  await call('farida', 'add_person', 'Nila', '9800000077', await flat('A-103'), 'tenant', true, false);
+  w.users.nila = (await root(`insert into auth.users (phone, phone_confirmed_at) values ('919800000077', now()) returning id`))[0].id;
+  assert.deepEqual([await count('nila', 'helper_homes'), await count('nila', 'helper_visits')], [0, 0]);
+  await helper('nila', 'A-103');
+  assert.deepEqual([await count('nila', 'helper_homes'), await count('nila', 'helper_visits')], [1, 0]);
+  await helperCame();
+  // A society's gate can't let in another's helper.
+  await refused(call('otherGate', 'helper_came', '00000000-0000-4000-9000-999999999999', await helperId()), /no_shift/);
 });

@@ -6,7 +6,7 @@ The database is on a Supabase project in Mumbai since 26 December 2026, holding 
 
 | Place | What it holds |
 |---|---|
-| `supabase/migrations/` | The files that build the database in order: tables, who can read what, then the actions for people, money, the gate, shared things and photos, then phone alerts |
+| `supabase/migrations/` | The files that build the database in order: tables, who can read what, then the actions for people, money, the gate, shared things and photos, then phone alerts and later additions |
 | `supabase/config.jsonc` | Settings for the Supabase command line, as it made them. Nothing in it is sent unless someone runs `config push`, which we don't use |
 | `supabase/made-up-society.sql` | One made-up society, Green View, for trying the app online |
 | `supabase/made-up-new-society.sql` | A second one, Palm Court, handed over but not set up yet |
@@ -40,6 +40,12 @@ It opens at http://localhost:8082. Use 9800000001 (Sarah), 9800000002 (Anita) or
 - After 60 seconds without an answer the guard sees one number to call. On a phone this opens the dialler with the number filled in; the guard starts the call. The test numbers may belong to real people, so don't call them.
 - The server shows a guest code once. The phone that made it keeps it until the day ends or the person signs out; other phones of the same home don't show it. It can be cancelled there until the guest has come in.
 - **A wrong answer about a visitor:** the flat calls the gate, and the guard changes it under "A flat changed its answer" (`src/app/visit-change.tsx`). The app offers this for 30 minutes after an answer, and never for a guest with a code. The first answer in the app stands; only the guard can change it.
+- **Daily help** (`20261227140000_daily_help.sql`, on the project since 27 December 2026): a flat adds a maid, cook, driver or other daily helper once (`src/app/helper-*.tsx`). The guard lets them in and out with one tap under "Daily help" (`src/app/gate-helpers.tsx`), and the flat sees the days and times.
+  - One phone number is one person in a society, whoever they work for. Each flat writes its own name for them and sees only that. The guard sees names and flats, never the number. The committee sees none of it, not even in the record of changes, and helpers are not in the daily visitor counts.
+  - An entry ends when the flat takes them off, or when nobody who lived in the flat when it was added still does. New people in a flat start with an empty list.
+  - The times are the gate's. Someone who works for two flats shows the same times to both, and the screen says so.
+  - A guard who forgets an exit doesn't block the next day: after 16 hours the person no longer counts as inside. A wrong tap can be undone for an hour. A flat sees 90 days at most.
+  - Not built: an alert when they arrive, days off, wages, and blocking someone for the whole society. The helper has no say in the app, so the flat is told to ask them first. Tell the lawyer, and put it in the privacy notice.
 - **Calls:** "Call the guard" and "Call" the secretary open the phone's dialler with the real number (`src/use-call.ts`). The guard's is the first gate's phone, the secretary's the longest-serving committee member. A browser shows the number instead.
 - **Visitors each day** (`src/app/visitor-days.tsx`) shows the committee how many came on each of the last 14 days, from `visit_counts`. It is asked for when the screen opens, not every minute.
 - **A wrong answer about a payment:** "Checked payments" in Committee work (`src/app/checked.tsx`) lists the answers of the last 60 days that still stand, never the member's own flat's. `correct_payment` adds a second record with the opposite answer and keeps the first. A receipt whose payment was withdrawn is no longer shown to the flat; if the money is found after all, a new receipt with a new number goes out at once. When the flat has a newer payment waiting, that one must be checked first. The answer can't change once the money has been paid back.

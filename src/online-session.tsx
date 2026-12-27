@@ -5,6 +5,7 @@ import { newExtras } from '@/data/extras';
 import { acceptMissing, askForCode, correctCheck, enterCode, finishChecking, leave, loadAccount, loadChecked, noteReminder, reportPayment, saveCheck, visitorCounts, type OnlineAccount } from '@/data/online';
 import { addPerson, answerJoin, changePhone, holder, moveOut, payBack, setCommittee, undoPayBack } from '@/data/online-people';
 import { answerVisit, cancelGuest, forgetCodes, loadVisitor, makeGuest } from '@/data/online-gate';
+import { addHelper, endHelper, loadHelperDays } from '@/data/online-helpers';
 import { addExpense, addSafety, answerHall, answerProblem, askForHall, cancelExpense, cancelHall, photoLink, publishStatement, readNotices, removeSafety, renewSafety, reporterPhone, seeProblem, sendBills, sendNotice, sendReport, setHall, setMonthlyAmount, setTenantsSeeAccounts, takeDownNotice, writeOpening } from '@/data/online-shared';
 import * as onlineSetup from '@/data/online-setup';
 import { newSetup } from '@/data/setup';
@@ -299,6 +300,12 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
           refresh(true);
         }
         return result;
+      },
+      helpers: account?.helpers ?? [],
+      helperWork: {
+        add: async (helper) => (account?.flatId ? then(await addHelper(account.flatId, helper)) : 'away'),
+        end: async (id) => then(await endHelper(id)),
+        days: loadHelperDays,
       },
       gateWork: {
         ...gateWork,

@@ -4,10 +4,11 @@ import { answerJoin, askToJoin, canMoveOut, changePhone, checkCode, checkGuestCo
 import type { AskResult, EnterResult } from '@/data/online';
 import { acceptMissing, checkedPayments, checkPayment, correctPayment, ownPaymentState, reportPayment } from '@/data/payments';
 import { addGuard, addPerson, answerUpi, checkOldDue, earlierDues, FIRST_PERSON, lastBilled, NEW_SOCIETY, newFlats, newSetup, openSociety, readyForBills, removeGuard, removePerson, sendBills, setGuardPin, setKind, setMonthlyAmount, setRole, undoOldDue, undoPeople, writeUpi } from '@/data/setup';
-import type { Alerts, Billing, CheckResult, Checks, CheckSaved, CommitteeData, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, HomeData, HomeKind, OtherMoney, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
+import type { Alerts, Billing, CheckResult, Checks, CheckSaved, CommitteeData, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, Helper, HelperDay, HomeData, HomeKind, OtherMoney, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
 import { creditToHold, holdCredit, payBack, undoPayBack } from '@/data/credits';
 import { addExpense, cancelExpense, canSeeAccounts, setTenantsSeeAccounts } from '@/data/expenses';
 import { newExtras } from '@/data/extras';
+import { addHelper, daysOf, endHelper, helperCame, helperLeft, helpersAtGate, helpersOf, newHelp, undoCame } from '@/data/helpers';
 import { answerRequest, askForHall, cancelBooking, setHall } from '@/data/hall';
 import { answerOf, changeAnswer, finish, newVisit, recordCall, setLeft } from '@/data/visits';
 import { foundIn } from '@/data/summary';
@@ -113,6 +114,16 @@ export type SessionValue = Session & {
   /** `taken`: it was used or cancelled already. */
   cancelGuest: (id: string) => Promise<'saved' | 'taken' | 'away'>;
   makeGuest: (name: string) => Promise<ExpectedGuest | 'many' | 'away'>;
+  /** People who come to this flat most days. */
+  helpers: Helper[];
+  helperWork: {
+    /** `taken`: this flat has that number already. */
+    add: (helper: Pick<Helper, 'name' | 'phone' | 'kind'>) => Promise<'saved' | 'taken' | 'many' | 'away'>;
+    /** `taken`: someone else at home was first. */
+    end: (id: string) => Promise<'saved' | 'taken' | 'away'>;
+    /** This month and the last, newest first. */
+    days: (helper: Pick<Helper, 'id' | 'helperId'>) => Promise<HelperDay[] | 'away'>;
+  };
   /** Where this flat's payment stands. */
   payment: PaymentState | null;
   /** False when it could not be saved. */
@@ -158,6 +169,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [setup, setSetup] = useState<Setup>(newSetup);
   const [societies, setSocieties] = useState(() => newExtras(todayIso()));
   const [newPerson, setNewPerson] = useState<NewPerson>({});
+  const [help, setHelp] = useState(() => newHelp());
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -228,6 +240,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setGuests((all) => all.filter((g) => g.id !== id));
         return 'saved';
       },
+      helpers: person ? helpersOf(help, person) : [],
+      helperWork: {
+        add: async (helper) => {
+          const next = person && addHelper(help, person, helper);
+          if (!next) return 'taken';
+          setHelp(next);
+          return 'saved';
+        },
+        end: async (id) => {
+          if (person) setHelp((h) => endHelper(h, person, id));
+          return 'saved';
+        },
+        days: async ({ id }) => daysOf(help, id),
+      },
       payment: (shared && ownPaymentState(setup, shared)) ?? payment,
       setPayment: async (report) => {
         const reported = report === 'paid' || report === 'unsure';
@@ -287,6 +313,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const visit = newVisit(visits, { ...guest, reason: 'Guest', phone: null, guardId: guardId! }, code);
           setVisits([...visits, visit]);
           return { id: visit.id };
+        },
+        helpers: helpersAtGate(help),
+        readHelpers: nothing,
+        helperCame: async (id) => {
+          const next = helperCame(help, id);
+          setHelp(next);
+          return { id: next.entries.findLast((e) => e.helperId === id)!.id };
+        },
+        undoCame: async (id) => {
+          setHelp((h) => undoCame(h, id));
+          return true;
+        },
+        helperLeft: async (id, left) => {
+          setHelp((h) => helperLeft(h, id, left ? Date.now() : null));
+          return true;
         },
       },
       draft,
@@ -498,7 +539,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setNewPerson,
       signOut: () => change(null),
     };
-  }, [account, guardId, visitorAnswer, guests, payment, checks, reminded, visits, draft, setup, societies, newPerson, ready]);
+  }, [account, guardId, visitorAnswer, guests, payment, checks, reminded, visits, draft, setup, societies, newPerson, help, ready]);
   return <SessionContext value={value}>{children}</SessionContext>;
 }
 

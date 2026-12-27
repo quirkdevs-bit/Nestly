@@ -177,7 +177,7 @@ This is product research, not legal advice. A Guwahati lawyer and a CA should co
 | 10 | Privacy and audit trail | Consent is recorded. Every bill, payment and expense change keeps who, when, and the old and new values. Nothing is silently deleted |
 | 11 | Visitor access | The guard logs a visitor in under 30 seconds. The resident gets an alert and taps Approve or Refuse. With no answer in 60 seconds, the guard is prompted to call the flat and records the answer. A resident can create a one-day guest code. Entry and exit times are saved, and entries made without internet sync later |
 
-**Visitor access stays small.** It leaves out ID scanning, face recognition, number-plate cameras, gate hardware, delivery-company links, and daily attendance for domestic staff.
+**Visitor access stays small.** It leaves out ID scanning, face recognition, number-plate cameras, gate hardware and delivery-company links. Daily help was left out at first and added on 27 December 2026.
 
 **Out of the MVP:** online voting, late fees, in-app subscription billing, booking of anything besides the community hall, vendor marketplace, customisable widgets, automated WhatsApp messages, and a full SOS system.
 
@@ -322,6 +322,8 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 **Credit when someone moves out (25 December 2026):** the database now holds it for whoever paid it, and never gives it to the next resident. The committee moves people out under People, and records refunds under Money to pay back.
 
 **New residents (25 December 2026):** the committee adds them under People once a society is open. They see what the flat owes, but nothing the last resident reported, paid or booked.
+
+**Daily help (27 December 2026):** after comparing Nestly with MyGate. A flat adds its maid, cook, driver or nurse once; the guard then lets them in with one tap, and the flat sees which days they came. The committee does not see who works for whom. Not built: wages, days off and alerts on arrival.
 
 **Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
 

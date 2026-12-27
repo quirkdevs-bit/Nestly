@@ -127,5 +127,5 @@ export async function makeWorld() {
       await db.exec('rollback');
     }
   };
-  return { db, as, call, root, one, at, flat, person, upload, inWorld, ids, guard };
+  return { db, users, as, call, root, one, at, flat, person, upload, inWorld, ids, guard };
 }

@@ -112,6 +112,18 @@ jest.mock('@/server', () => {
           rows.unshift({ ...old, id: `m${rows.length + 5}`, state: now, found_amount: now === 'found' ? (a.p_amount ?? old.amount) : null, checked_by: state.tables.sign_ins.find((s) => s.phone === state.phone)?.person_id, corrects: old.id });
         }
         if (name === 'record_exit' && visit) visit.left_at = a.p_left ? at : null;
+        const came = state.tables.helper_visits;
+        if (name === 'add_helper') {
+          if (state.tables.helper_homes.some((h) => h.flat_id === a.p_flat && !h.ended_at && (h.helpers as { phone: string }).phone === a.p_phone)) return { data: null, error: { message: 'already_listed' } };
+          state.tables.helper_homes.push({ id: `hh${state.tables.helper_homes.length}`, helper_id: `p${a.p_phone}`, flat_id: a.p_flat, name: a.p_name, kind: a.p_kind, ended_at: null, helpers: { phone: a.p_phone }, flats: { name: 'B-402' } });
+        }
+        if (name === 'end_helper') state.tables.helper_homes.find((h) => h.id === a.p_home)!.ended_at = at;
+        if (name === 'helper_came') {
+          came.push({ id: `hv${came.length}`, helper_id: a.p_helper, came_at: at, left_at: null });
+          return says(came[came.length - 1].id);
+        }
+        if (name === 'undo_helper_came') came.splice(came.findIndex((v) => v.id === a.p_visit), 1);
+        if (name === 'helper_left') came.find((v) => v.id === a.p_visit)!.left_at = a.p_left ? at : null;
         if (name === 'number_to_call') return says(state.toCall);
         if (name === 'use_guest_code') return says([{ result: state.codeResult, visit: null }]);
         if (name === 'cancel_guest_code') {
@@ -328,6 +340,8 @@ beforeEach(() => {
     codeResult: 'wrong',
     tables: {
       visits: [],
+      helper_homes: [],
+      helper_visits: [],
       shifts: [],
       notices: [],
       notice_reads: [],
@@ -1891,4 +1905,72 @@ describe('setting up a new society', () => {
     expect(screen.getByText('Someone else has already answered this one.')).toBeTruthy();
     expect(screen.getByText('The society needs a UPI ID')).toBeTruthy();
   });
+});
+
+test('daily help: added at home and sent once, then the days and their number are shown', async () => {
+  await signIn('9800000001');
+  await fireEvent.press(screen.getByText('Daily help'));
+  await tap('Cook');
+  await fireEvent.changeText(screen.getByLabelText('Their name'), 'Jonali');
+  await tap('Next');
+  await type('9800000302');
+  state.down = true;
+  await tap('Add them');
+  expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+  state.down = false;
+  await later();
+  await tap('Add them');
+  expect(state.calls).toContainEqual(['add_helper', { p_flat: 'f1', p_name: 'Jonali', p_phone: '9800000302', p_kind: 'Cook' }]);
+  expect(screen).toHavePathname('/helpers');
+  const today = new Date().toISOString();
+  state.tables.helper_visits.push({ id: 'hv', helper_id: 'p9800000302', came_at: today, left_at: null });
+  await fireEvent.press(screen.getByText('Jonali'));
+  await act(async () => {});
+  expect(screen.getByText(/: came on 1 day$/)).toBeTruthy();
+  const dial = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  await tap('Call Jonali');
+  expect(dial).toHaveBeenCalledWith('tel:+919800000302');
+  dial.mockRestore();
+  await tap('They no longer come');
+  await later();
+  state.refuse = { end_helper: 'no_such_helper' }; // Someone else at home was first.
+  await tap('Yes, take them off');
+  expect(screen).toHavePathname('/home');
+  expect(screen.getByText('Jonali is off your list.')).toBeTruthy();
+});
+
+test('daily help at the gate: one tap in, one tap out, and nothing changes without the server', async () => {
+  const home = (helper: string, name: string, flat: string, ended_at: string | null = null) => ({ id: `${helper}${flat}`, helper_id: helper, flat_id: flat, name, kind: 'House help', ended_at, helpers: null, flats: { name: flat } });
+  state.tables.helper_homes = [home('a', 'Lakshmi', 'B-402'), home('a', 'Lakshmi di', 'A-101'), home('b', 'Gone', 'C-204', new Date().toISOString())];
+  await signIn('9800000003');
+  await tap('Ramesh');
+  await type('1234');
+  await tap('Start my shift');
+  await later();
+  await tap('Daily help');
+  expect(screen.getByText('House help, B-402, A-101')).toBeTruthy();
+  expect(screen.queryByText('Gone')).toBeNull(); // Every flat has taken them off.
+  state.down = true;
+  await tap('Record that Lakshmi has come');
+  expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+  expect(button('Record that Lakshmi has come')).toBeTruthy();
+  state.down = false;
+  await later();
+  await tap('Record that Lakshmi has come');
+  expect(state.calls.filter(([name]) => name === 'helper_came').at(-1)).toEqual(['helper_came', { p_entry: expect.any(String), p_helper: 'a' }]);
+  await later();
+  await tap('Undo');
+  expect(state.tables.helper_visits).toEqual([]);
+  await later();
+  state.refuse = { helper_came: 'no_such_helper' };
+  await tap('Record that Lakshmi has come');
+  expect(screen.getByText('No flat has Lakshmi on its list now. Use New visitor.')).toBeTruthy();
+  state.refuse = {};
+  await later();
+  await tap('Record that Lakshmi has come');
+  await later();
+  state.tables.helper_homes.forEach((h) => (h.ended_at = new Date().toISOString())); // Taken off while inside.
+  await tap('Record that Lakshmi has left');
+  expect(state.tables.helper_visits[0].left_at).toBeTruthy();
+  expect(screen.getByText('No flat has added anyone yet. Residents do this in their own app.')).toBeTruthy();
 });

@@ -15,7 +15,7 @@ import { useCall } from '@/use-call';
 
 export default function HomeScreen() {
   const { t, day } = useLanguage();
-  const { person, access, guests, payment, home, receipt, extras, alerts } = useSession();
+  const { person, access, guests, helpers, payment, home, receipt, extras, alerts } = useSession();
   const call = useCall();
   if (!person || !home) return null;
 
@@ -23,6 +23,7 @@ export default function HomeScreen() {
   const waiting = visitor;
   const pay = () => router.push('/pay');
   const expected = guests.filter((g) => isToday(g.madeAt));
+  const cameToday = helpers.filter((h) => h.cameToday);
   const hall = comingBookings(extras, todayIso()).find((b) => isOwnBooking(person, b) && b.state !== 'cancelled');
   const problems = ownProblems(extras, person);
   const news = problems.find((p) => !p.seen);
@@ -88,6 +89,13 @@ export default function HomeScreen() {
             label={t('I am expecting someone')}
             note={expected.map((g) => g.name).join(', ')}
             onPress={() => router.push(expected.length ? '/guests' : '/guest-name')}
+          />
+        )}
+        {!person.livesElsewhere && (
+          <ListRow
+            label={t('Daily help')}
+            note={cameToday.length ? t('Came today: {0}', cameToday.map((h) => h.name).join(', ')) : undefined}
+            onPress={() => router.push(helpers.length ? '/helpers' : '/helper-kind')}
           />
         )}
         {!alerts.offer && (alerts.state === 'off' || alerts.state === 'blocked') && <ListRow label={t('Alerts on this phone')} note={t('Off')} onPress={() => router.push('/alerts')} />}

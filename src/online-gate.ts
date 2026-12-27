@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { alertFlat, answerByPhone, endShift, loadVisits, logVisit, newEntry, numberToCall, recordExit, startShift, takeGuestCode } from '@/data/online-gate';
-import type { Gate, GateWork, Visit } from '@/data/types';
+import { helperCame, helperLeft, loadGateHelpers, undoCame } from '@/data/online-helpers';
+import type { Gate, GateHelper, GateWork, Visit } from '@/data/types';
 
 /** While a flat is being asked, the guard is looking at the screen. */
 const ASKING_MS = 3000;
 const QUIET_MS = 15_000;
+/** A flat adds a helper now and then, and the other gate may have let one in. */
+const HELPERS_MS = 60_000;
 
 /** A guard's work on a gate phone that talks to the server. The guard's PIN is asked for again after a restart. */
 export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>): GateWork & { guardId: string | null; leaveGate: () => void } {
@@ -18,7 +21,29 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
   const seen = useRef(new Set<string>());
   /** A list asked for before the newest change must not undo it. */
   const asked = useRef(0);
+  const [helpers, setHelpers] = useState<GateHelper[] | null>(null);
+  const askedHelpers = useRef(0);
   const gateId = gate?.id;
+
+  /** What is on the screen stays when the server can't be reached: every tap is checked there anyway. */
+  const readHelpers = useCallback(async () => {
+    const mine = ++askedHelpers.current;
+    const next = await loadGateHelpers().catch(() => null);
+    if (next && mine === askedHelpers.current) setHelpers(next);
+  }, []);
+  const forgetHelpers = useCallback(() => {
+    askedHelpers.current++;
+    setHelpers(null);
+  }, []);
+  useEffect(() => {
+    if (!guardId) return;
+    const first = setTimeout(readHelpers);
+    const timer = setInterval(() => AppState.currentState !== 'background' && readHelpers(), HELPERS_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [guardId, readHelpers]);
 
   const read = useCallback(async (guard: string | null) => {
     if (!gateId || !guard) return;
@@ -61,6 +86,7 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
         asked.current++;
         setGuardId(null);
         setVisits([]);
+        forgetHelpers();
         // Without internet the shift stays open on the server until the next one starts.
         endShift();
       },
@@ -68,6 +94,7 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
         asked.current++;
         setGuardId(null);
         setVisits([]);
+        forgetHelpers();
       },
       newEntry,
       askFlat: async (entry, details) => {
@@ -111,6 +138,23 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
         if (typeof result === 'object') await read(guardId);
         return result;
       },
+      helpers,
+      readHelpers,
+      helperCame: async (helperId) => {
+        const result = await helperCame(newEntry(), helperId);
+        if (result !== 'away') await readHelpers();
+        return result;
+      },
+      undoCame: async (id) => {
+        const saved = await undoCame(id);
+        await readHelpers();
+        return saved;
+      },
+      helperLeft: async (id, left) => {
+        const saved = await helperLeft(id, left);
+        await readHelpers();
+        return saved;
+      },
     };
-  }, [guardId, visits, stale, flatIds, read]);
+  }, [guardId, visits, stale, helpers, flatIds, read, readHelpers, forgetHelpers]);
 }

@@ -1,3 +1,4 @@
+import { findHelpers, helperCame, helperDays, helpersAtGate, newHelp } from '@/data/helpers';
 import { answerRequest, askForHall, cancelBooking, comingBookings, findBooking, isFree, isFull, requestsToAnswer, setHall, takenTimes } from '@/data/hall';
 import { addSafetyItem, readLabelDate, removeSafetyItem, renewSafetyItem, safetyAlerts, safetyState } from '@/data/safety';
 import { reported, reportPage } from '@/expense-report';
@@ -293,4 +294,19 @@ describe('monthly statements', () => {
   test('an amount below zero reads correctly', () => {
     expect([formatRupees(-500), formatRupees(-504500), formatRupees(0)]).toEqual(['−₹500', '−₹5,04,500', '₹0']);
   });
+});
+
+test('daily help: a night shift is one day, a search needs no dash, and a forgotten exit lets go', () => {
+  const at = (iso: string) => new Date(iso).getTime();
+  expect(helperDays([{ came: at('2026-12-02T07:00'), left: null }, { came: at('2026-12-01T20:00'), left: at('2026-12-02T06:00') }, { came: at('2026-12-02T06:30'), left: at('2026-12-02T06:45') }])).toEqual([
+    { date: '2026-12-02', times: [{ came: '2026-12-02T06:30', left: '2026-12-02T06:45' }, { came: '2026-12-02T07:00', left: null }] },
+    { date: '2026-12-01', times: [{ came: '2026-12-01T20:00', left: '2026-12-02T06:00' }] },
+  ]);
+  const now = at('2026-12-02T09:00');
+  const help = helperCame(newHelp(now), '9800000301', now);
+  expect(helperCame(help, '9800000301', now + 1)).toBe(help); // Inside already.
+  const list = helpersAtGate(help, now);
+  for (const words of ['402', 'b402', 'B-402', 'laksh', 'B 203']) expect(findHelpers(list, words).map((h) => h.name)).toEqual(['Lakshmi']);
+  expect(list.map((h) => !!h.inside)).toEqual([false, true]);
+  expect(helpersAtGate(help, now + 17 * 60 * 60_000).some((h) => h.inside)).toBe(false);
 });

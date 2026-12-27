@@ -67,6 +67,14 @@ export type VisitorAnswer = 'in' | 'out';
 /** A guest a resident expects. The code works once, on the day it was made. */
 export type ExpectedGuest = { id: string; name: string; code: string; madeAt: string };
 
+export type HelperKind = 'House help' | 'Cook' | 'Driver' | 'Child care' | 'Nursing care' | 'Car cleaning' | 'Milk or newspaper' | 'Something else';
+/** Someone who comes to a flat most days. `id` is this flat's entry; `helperId` is the person, who may work for more flats. */
+export type Helper = { id: string; helperId: string; name: string; phone: string; kind: HelperKind; cameToday: boolean };
+export type HelperTime = { came: string; /** Null while inside, or when the guard forgot. */ left: string | null };
+export type HelperDay = { date: string; times: HelperTime[] };
+/** A helper as the guard sees them. */
+export type GateHelper = { helperId: string; name: string; kind: HelperKind; flats: string[]; inside: { visit: string; came: string } | null };
+
 /** What one flat sees on its home screen. Never holds another flat's data. */
 export type HomeData = {
   secretaryName: string;
@@ -261,6 +269,13 @@ export type GateWork = {
   finish: (visitId: string) => void;
   setLeft: (visitId: string, left: boolean) => Promise<boolean>;
   takeCode: (code: string) => Promise<GuestCodeResult>;
+  /** Everyone who comes most days. Null until it has been read. */
+  helpers: GateHelper[] | null;
+  readHelpers: () => void;
+  /** The entry's id, for Undo. `gone`: no flat has them on its list any more. */
+  helperCame: (helperId: string) => Promise<{ id: string } | 'gone' | 'away'>;
+  undoCame: (visit: string) => Promise<boolean>;
+  helperLeft: (visit: string, left: boolean) => Promise<boolean>;
 };
 
 /** What an alert was about. */
