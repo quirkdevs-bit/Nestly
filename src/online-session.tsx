@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 
+import { keepEmergency } from '@/data/emergency';
 import { newExtras } from '@/data/extras';
 import { acceptMissing, askForCode, correctCheck, enterCode, finishChecking, leave, loadAccount, loadChecked, noteReminder, reportPayment, saveCheck, visitorCounts, type OnlineAccount } from '@/data/online';
 import { addPerson, answerJoin, changePhone, holder, moveOut, payBack, setCommittee, undoPayBack } from '@/data/online-people';
 import { answerVisit, cancelGuest, collectParcel, forgetCodes, loadVisitor, makeGuest } from '@/data/online-gate';
+import { saveContact } from '@/data/online-emergency';
 import { addHelper, endHelper, loadHelperDays } from '@/data/online-helpers';
 import { addExpense, addSafety, answerHall, answerProblem, askForHall, cancelExpense, cancelHall, photoLink, publishStatement, readNotices, removeSafety, renewSafety, reporterPhone, seeProblem, sendBills, sendNotice, sendReport, setHall, setMonthlyAmount, setTenantsSeeAccounts, takeDownNotice, writeOpening } from '@/data/online-shared';
 import * as onlineSetup from '@/data/online-setup';
@@ -56,7 +58,10 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
       // Answered on another phone, or by the guard's call.
       if (next?.home && !next.home.visitor) clearKind('visitors');
       // Signed in, but no longer on any list: this phone forgets the sign-in.
-      if (!next) await leave();
+      if (!next) {
+        keepEmergency(null);
+        await leave();
+      }
       setReady(true);
       return !!next;
     } catch {
@@ -107,6 +112,13 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
       clearInterval(visitors);
     };
   }, [signedIn, flatId, flat, refresh]);
+
+  const guardPhone = account?.home?.phones?.guard ?? null;
+  const { name: contactName, phone: contactPhone } = account?.contact ?? {};
+  const isPerson = !!account?.person;
+  useEffect(() => {
+    if (isPerson) keepEmergency({ guard: guardPhone, contact: contactName && contactPhone ? { name: contactName, phone: contactPhone } : null });
+  }, [isPerson, guardPhone, contactName, contactPhone]);
 
   const finish = useCallback(() => {
     if (answered.current) finishChecking();
@@ -276,6 +288,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
         setJustOpened(false);
         gateWork.leaveGate();
         forgetCodes();
+        keepEmergency(null);
         leave();
       },
       answerVisitor: async (id, answer) => {
@@ -301,6 +314,8 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
         }
         return result;
       },
+      emergency: { guard: account?.home?.phones?.guard ?? null, contact: account?.contact ?? null },
+      setContact: async (contact) => then(await saveContact(contact)),
       parcels: account?.parcels ?? [],
       collectParcel: async ({ id }, collected) => then(await collectParcel(id, collected)),
       helpers: account?.helpers ?? [],

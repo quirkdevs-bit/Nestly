@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { AreaSwitch } from '@/components/area-switch';
 import { HomeScene } from '@/components/scenes';
 import { ownStates, stepPhrases } from '@/components/problem-row';
-import { CallBar, Heading, LanguageButton, ListRow, NowCard, Screen } from '@/components/ui';
+import { Button, CallBar, Heading, LanguageButton, ListRow, NowCard, Screen } from '@/components/ui';
 import { comingBookings, isOwnBooking } from '@/data/hall';
 import { startOf, unreadNotices } from '@/data/notices';
 import { ownProblems, problemTitles, stateOf } from '@/data/problems';
@@ -69,13 +69,18 @@ export default function HomeScreen() {
         </>
       }
       footer={
-        <CallBar
-          calls={[
-            { label: t('Call the guard'), urgent: true, onPress: () => call('guard') },
-            // Nobody needs to ring themselves.
-            ...(home?.phones?.secretary === person.phone ? [] : [{ label: t('Call {0}', secretaryName), onPress: () => call('secretary') }]),
-          ]}
-        />
+        <>
+          <View style={{ paddingHorizontal: 24, paddingVertical: 10 }}>
+            <Button kind="urgent" label={t('Emergency')} onPress={() => router.push('/emergency')} />
+          </View>
+          <CallBar
+            calls={[
+              { label: t('Call the guard'), urgent: true, onPress: () => call('guard') },
+              // Nobody needs to ring themselves.
+              ...(home?.phones?.secretary === person.phone ? [] : [{ label: t('Call {0}', secretaryName), onPress: () => call('secretary') }]),
+            ]}
+          />
+        </>
       }>
       <Heading>{t(greeting(new Date().getHours()), person.name)}</Heading>
       {now}

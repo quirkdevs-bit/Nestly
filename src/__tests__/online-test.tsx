@@ -117,6 +117,8 @@ jest.mock('@/server', () => {
         }
         if (name === 'collect_parcel' && visit) visit.left_at = a.p_collected ? at : null;
         if (name === 'record_exit' && visit) visit.left_at = a.p_left ? at : null;
+        if (name === 'set_emergency_contact') state.tables.emergency_contacts = [{ name: a.p_name, phone: a.p_phone }];
+        if (name === 'remove_emergency_contact') state.tables.emergency_contacts = [];
         const came = state.tables.helper_visits;
         if (name === 'add_helper') {
           if (state.tables.helper_homes.some((h) => h.flat_id === a.p_flat && !h.ended_at && (h.helpers as { phone: string }).phone === a.p_phone)) return { data: null, error: { message: 'already_listed' } };
@@ -345,6 +347,7 @@ beforeEach(() => {
     codeResult: 'wrong',
     tables: {
       visits: [],
+      emergency_contacts: [],
       helper_homes: [],
       helper_visits: [],
       shifts: [],
@@ -2018,4 +2021,38 @@ test('daily help at the gate: one tap in, one tap out, and nothing changes witho
   await tap('Record that Lakshmi has left');
   expect(state.tables.helper_visits[0].left_at).toBeTruthy();
   expect(screen.getByText('No flat has added anyone yet. Residents do this in their own app.')).toBeTruthy();
+});
+
+test('emergency: the numbers ring, also when the app opens without internet, and signing out forgets them', async () => {
+  const dial = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  await signIn('9800000001');
+  await tap('Emergency');
+  await tap('Add a family member to call');
+  await fireEvent.changeText(screen.getByLabelText('Their name'), 'Mina');
+  await tap('Next');
+  await type('9833333333');
+  state.down = true;
+  await tap('Save');
+  expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+  state.down = false;
+  await later();
+  await tap('Save');
+  expect(state.calls).toContainEqual(['set_emergency_contact', { p_name: 'Mina', p_phone: '9833333333' }]);
+  for (const name of ['Call the guard', 'Call Mina', 'Call 112']) await tap(name);
+  expect(dial.mock.calls).toEqual([['tel:+919800000003'], ['tel:+919833333333'], ['tel:112']]);
+
+  await screen.unmount();
+  dial.mockClear();
+  state.down = true;
+  await open();
+  expect(button('Try again')).toBeTruthy();
+  for (const name of ['Call the guard', 'Call Mina', 'Call 112']) await tap(name);
+  expect(dial.mock.calls).toEqual([['tel:+919800000003'], ['tel:+919833333333'], ['tel:112']]);
+  dial.mockRestore();
+
+  state.down = false;
+  await tap('Try again');
+  await act(async () => router.push('/me'));
+  await tap('Sign out');
+  expect([...kept].filter(([, value]) => value.includes('9833333333'))).toEqual([]);
 });

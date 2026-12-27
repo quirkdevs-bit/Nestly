@@ -71,7 +71,7 @@ function Screens() {
   }, [tappedNow, opened]);
 
   if (!ready) return null;
-  if (tryAgain) return <NoAnswer onTryAgain={tryAgain} />;
+  if (tryAgain) return <NoAnswer onTryAgain={tryAgain} emergency />;
   const landing = landingFor(access);
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
@@ -106,6 +106,10 @@ function Screens() {
         <Stack.Screen name="pay" />
         <Stack.Screen name="receipt" />
         <Stack.Screen name="visitor" />
+        <Stack.Screen name="emergency" />
+        <Stack.Screen name="emergency-contact" />
+        <Stack.Screen name="emergency-name" />
+        <Stack.Screen name="emergency-phone" />
         <Stack.Screen name="parcels" />
         <Stack.Screen name="alerts" />
         <Stack.Screen name="guests" />

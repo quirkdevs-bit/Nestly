@@ -648,6 +648,45 @@ test('a parcel left at the gate: kept for the flat, ticked off, and taken back w
   expect(screen.getByText('Inside now: 3')).toBeTruthy();
 });
 
+test('emergency: opening it calls nobody, and a family member can be added, changed and taken off', async () => {
+  await signIn('9800000001');
+  await tap('Emergency');
+  expect(screen).toHavePathname('/emergency');
+  expect(screen.queryByText(/Your phone will ring/)).toBeNull();
+  await tap('Call the guard');
+  expect(screen.getByText('Your phone will ring the guard now.')).toBeTruthy();
+  await tap('Call 112');
+  expect(screen.getByText('Your phone will ring 112 now.')).toBeTruthy();
+  await tap('Add a family member to call');
+  await tap('Next');
+  expect(screen.getByText('Write their name.')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Their name'), ' Mina ');
+  await tap('Next');
+  await type('12');
+  await tap('Save');
+  expect(screen.getByText('The phone number needs 10 digits.')).toBeTruthy();
+  await tap('Clear');
+  await type('9833333333');
+  await tap('Save');
+  expect(screen).toHavePathname('/emergency');
+  await tap('Call Mina');
+  expect(screen.getByText('Your phone will ring Mina now.')).toBeTruthy();
+  await act(async () => router.back());
+  expect(screen).toHavePathname('/home'); // Not the questions again.
+  await tap('Emergency');
+  await tap('Change the family member');
+  await tap('Take them off');
+  await pass(1);
+  await tap('No, keep them');
+  await pass(1);
+  await tap('Take them off');
+  await pass(1);
+  await tap('Yes, take them off');
+  await tap('Emergency');
+  expect(screen.queryByRole('button', { name: 'Call Mina' })).toBeNull();
+  expect(button('Add a family member to call')).toBeTruthy();
+});
+
 test('a guest code works once', async () => {
   await signIn('9800000003');
   await startShift();
@@ -1472,7 +1511,7 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   const look = () => read(screen.toJSON());
   // Names, flats, and the language question, which is always asked in all four languages.
   const society = newSetup().people.map((p) => p.name).join('|');
-  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
+  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Mina|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
   const t = await signIn('9800000001', language);
   look();
   await tap(t('See who it is'));
@@ -1496,6 +1535,23 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   await fireEvent.press(screen.getByText(t('I am expecting someone')));
   look();
   await tap(t('Go back'));
+  await tap(t('Emergency'));
+  look();
+  await tap(t('Add a family member to call'));
+  look();
+  await fireEvent.changeText(screen.getByLabelText(t('Their name')), 'Mina');
+  await tap(t('Next'));
+  look();
+  await type('9833333333');
+  await tap(t('Save'));
+  look();
+  await tap(t('Change the family member'));
+  look();
+  await tap(t('Take them off'));
+  look();
+  await pass(1);
+  await tap(t('Yes, take them off'));
+  look();
   await visit('/helpers');
   look();
   await fireEvent.press(screen.getByText('Lakshmi'));

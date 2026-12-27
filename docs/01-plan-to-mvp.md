@@ -327,6 +327,8 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 
 **Leave it at the gate (27 December 2026):** a third answer for deliveries. The guard keeps the parcel until the flat collects it; the guard ticks it off, or the flat does. Not built: reminders and parcel photos.
 
+**Emergency button (27 December 2026):** on every resident's home. It opens large buttons for the guard, a family member they chose and 112, and works without internet once they have signed in. It only makes phone calls: no alarm at the gate.
+
 **Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
 
 **New phone numbers (25 December 2026):** the committee changes a resident's number under People. A committee member changes only their own. If they have lost the old one, another member takes them off the committee, changes it, and asks for them to join again.

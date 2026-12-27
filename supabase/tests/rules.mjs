@@ -53,6 +53,7 @@ async function fill() {
   await call('rekha', 'make_guest_code', await flat('A-102'), 'Nilima');
   await helper('rekha');
   await helperCame();
+  await call('rekha', 'set_emergency_contact', 'Mina', '9833333333');
   await call('rekha', 'report_problem', await flat('A-102'), 'Water', 'flat', '', null);
   await call('farida', 'send_notice', 'No water on 5 January.');
   await call('rekha', 'read_notices');
@@ -1096,4 +1097,28 @@ rule('Parcels: left at the gate, kept in sight until collected', async () => {
   await call('gate', 'answer_by_phone', second, 'gate');
   await call('gate', 'answer_by_phone', second, 'in');
   await refused(call('rekha', 'collect_parcel', second), /no_such_visit/);
+});
+
+rule('Emergency contact: one for each person, seen by nobody else', async () => {
+  await call('rekha', 'set_emergency_contact', ' Mina ', '9833333333');
+  await call('bimal', 'set_emergency_contact', 'Joy', '9844444444'); // Same flat, his own.
+  await call('rekha', 'set_emergency_contact', 'Rupa', '9855555555');
+  assert.deepEqual(await as('rekha', 'select name, phone from public.emergency_contacts'), [{ name: 'Rupa', phone: '9855555555' }]);
+  assert.deepEqual(await as('bimal', 'select name from public.emergency_contacts'), [{ name: 'Joy' }]);
+  await startShift();
+  for (const who of ['farida', 'asha', 'tapan', 'gate', 'other', 'stranger']) assert.equal(await count(who, 'emergency_contacts'), 0, who);
+  assert.equal(await one(`select count(*)::int from public.changes where record = 'emergency_contacts'`), 0);
+  await refused(call('rekha', 'set_emergency_contact', 'Mina', '112'), /wrong_phone/);
+  await refused(call('rekha', 'set_emergency_contact', ' ', '9833333333'));
+  for (const who of ['gate', 'stranger']) {
+    await refused(call(who, 'set_emergency_contact', 'Mina', '9833333333'), /not_allowed/);
+    await refused(call(who, 'remove_emergency_contact'), /not_allowed/);
+  }
+  await call('rekha', 'remove_emergency_contact');
+  await call('rekha', 'remove_emergency_contact');
+  assert.deepEqual([await count('rekha', 'emergency_contacts'), await count('bimal', 'emergency_contacts')], [0, 1]);
+  const left = `select count(*)::int from public.emergency_contacts`;
+  assert.equal(await one(left), 1);
+  await call('farida', 'end_person', await person('bimal')); // Moving out erases his.
+  assert.equal(await one(left), 0);
 });

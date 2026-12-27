@@ -4,7 +4,7 @@ import { answerJoin, askToJoin, canMoveOut, changePhone, checkCode, checkGuestCo
 import type { AskResult, EnterResult } from '@/data/online';
 import { acceptMissing, checkedPayments, checkPayment, correctPayment, ownPaymentState, reportPayment } from '@/data/payments';
 import { addGuard, addPerson, answerUpi, checkOldDue, earlierDues, FIRST_PERSON, lastBilled, NEW_SOCIETY, newFlats, newSetup, openSociety, readyForBills, removeGuard, removePerson, sendBills, setGuardPin, setKind, setMonthlyAmount, setRole, undoOldDue, undoPeople, writeUpi } from '@/data/setup';
-import type { Alerts, Billing, CheckResult, Checks, CheckSaved, CommitteeData, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, Helper, HelperDay, HomeData, HomeKind, OtherMoney, Parcel, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
+import type { Alerts, Billing, CheckResult, Checks, CheckSaved, CommitteeData, EmergencyContact, EmergencyNumbers, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, Helper, HelperDay, HomeData, HomeKind, OtherMoney, Parcel, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
 import { creditToHold, holdCredit, payBack, undoPayBack } from '@/data/credits';
 import { addExpense, cancelExpense, canSeeAccounts, setTenantsSeeAccounts } from '@/data/expenses';
 import { newExtras } from '@/data/extras';
@@ -114,6 +114,9 @@ export type SessionValue = Session & {
   /** `taken`: it was used or cancelled already. */
   cancelGuest: (id: string) => Promise<'saved' | 'taken' | 'away'>;
   makeGuest: (name: string) => Promise<ExpectedGuest | 'many' | 'away'>;
+  emergency: EmergencyNumbers;
+  /** Null takes them off. False when it could not be saved. */
+  setContact: (contact: EmergencyContact | null) => Promise<boolean>;
   /** Kept at the gate for this flat, oldest first. */
   parcels: Parcel[];
   collectParcel: (parcel: Parcel, collected: boolean) => Promise<boolean>;
@@ -173,6 +176,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [setup, setSetup] = useState<Setup>(newSetup);
   const [societies, setSocieties] = useState(() => newExtras(todayIso()));
   const [newPerson, setNewPerson] = useState<NewPerson>({});
+  const [contacts, setContacts] = useState<Record<string, EmergencyContact | null>>({});
   const [help, setHelp] = useState(() => newHelp());
   const [ready, setReady] = useState(false);
 
@@ -236,6 +240,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const visitor = person && getHome(person, setup).visitor;
         if (visitor && answer === 'gate') setParcels([newParcel(visitor)]);
         return answer;
+      },
+      emergency: { guard: null, contact: (person && contacts[person.id]) ?? null },
+      setContact: async (contact) => {
+        if (person) setContacts((all) => ({ ...all, [person.id]: contact }));
+        return true;
       },
       parcels,
       collectParcel: async (parcel, collected) => {
@@ -551,7 +560,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setNewPerson,
       signOut: () => change(null),
     };
-  }, [account, guardId, visitorAnswer, guests, parcels, payment, checks, reminded, visits, draft, setup, societies, newPerson, help, ready]);
+  }, [account, guardId, visitorAnswer, guests, parcels, payment, checks, reminded, visits, draft, setup, societies, newPerson, help, contacts, ready]);
   return <SessionContext value={value}>{children}</SessionContext>;
 }
 

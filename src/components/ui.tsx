@@ -66,13 +66,13 @@ export function Problem({ children }: { children: string }) {
   ) : null;
 }
 
-type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'other' | 'light'; big?: boolean };
+type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'other' | 'light' | 'urgent'; big?: boolean };
 
 export function Button({ label, onPress, kind = 'main', big }: ButtonProps) {
   const main = kind === 'main';
   return (
     <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.button, styles[kind], big && styles.big, pressed && styles.pressed]}>
-      <Text style={[styles.buttonText, main && { color: colors.white, fontFamily: fonts.strong }, big && { fontSize: 25, lineHeight: 32 }]}>{label}</Text>
+      <Text style={[styles.buttonText, main && { color: colors.white, fontFamily: fonts.strong }, kind === 'urgent' && { color: colors.clay, fontFamily: fonts.strong }, big && { fontSize: 25, lineHeight: 32 }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -216,6 +216,7 @@ const styles = StyleSheet.create({
   main: { backgroundColor: colors.green },
   light: { backgroundColor: colors.white },
   other: { borderWidth: 1.5, borderColor: colors.border },
+  urgent: { borderWidth: 2, borderColor: colors.clay, backgroundColor: colors.surface },
   big: { minHeight: 78 },
   buttonText: { fontFamily: fonts.medium, fontSize: 22, lineHeight: 29, color: colors.ink, textAlign: 'center' },
   pressed: { opacity: 0.7 },
