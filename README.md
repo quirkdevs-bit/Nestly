@@ -1,7 +1,7 @@
 # Nestly
 
 One app for a residential society: residents, committee and guards, each with their own sign-in level.
-The plan is in [docs/01-plan-to-mvp.md](docs/01-plan-to-mvp.md). The database is online, and `npm run online` runs the parts of the app that are connected to it: see [docs/03-server.md](docs/03-server.md).
+The plan is in [docs/01-plan-to-mvp.md](docs/01-plan-to-mvp.md). The database is online, and `npm run online` runs the parts of the app that are connected to it: see [docs/03-server.md](docs/03-server.md). What people are told about their data, and what is still missing before real residents, is in [docs/04-privacy.md](docs/04-privacy.md).
 
 | Document | What it answers |
 |---|---|

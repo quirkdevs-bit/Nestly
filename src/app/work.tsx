@@ -7,7 +7,7 @@ import { nextBills } from '@/data/bills';
 import { requestsToAnswer } from '@/data/hall';
 import { unansweredProblems } from '@/data/problems';
 import { safetyAlerts } from '@/data/safety';
-import { joinAsksToAnswer } from '@/data/sample';
+import { getGuards, getPeople, joinAsksToAnswer } from '@/data/sample';
 import { isReady } from '@/data/statements';
 import { goBack } from '@/go-back';
 import { useLanguage } from '@/i18n/language';
@@ -17,7 +17,7 @@ import { useSession } from '@/session';
 /** Everything the committee does besides checking payments. Grows as each part is built. */
 export default function WorkScreen() {
   const { t } = useLanguage();
-  const { person, setup, billing, extras, access } = useSession();
+  const { person, setup, billing, extras, access, privacy } = useSession();
   if (!person) return null;
   const today = todayIso();
   const alerts = safetyAlerts(extras, person, today).length;
@@ -26,6 +26,10 @@ export default function WorkScreen() {
   const joining = joinAsksToAnswer(setup, person).length;
   const held = heldCredits(extras, person);
   const toPay = held.filter((c) => !c.paidBack).length;
+  const note = (people: { id: string }[]) => {
+    const stopped = people.filter((p) => privacy.stopped(p.id)).length;
+    return stopped ? t('{0} stopped using Nestly', stopped) : undefined;
+  };
   return (
     <Screen>
       <BackButton onPress={goBack} />
@@ -40,8 +44,8 @@ export default function WorkScreen() {
         <ListRow label={t('Notices')} onPress={() => router.push('/notices')} />
         {extras.hall.on && <ListRow label={t('Community hall')} note={requests ? t('{0} to answer', requests) : undefined} onPress={() => router.push('/hall')} />}
         {joining > 0 && <ListRow label={t('New committee members')} note={t('{0} to answer', joining)} onPress={() => router.push('/join')} />}
-        <ListRow label={t('People')} onPress={() => router.push('/residents')} />
-        <ListRow label={t('Guards')} onPress={() => router.push('/guards')} />
+        <ListRow label={t('People')} note={note(getPeople(person, setup))} onPress={() => router.push('/residents')} />
+        <ListRow label={t('Guards')} note={note(getGuards(person, setup))} onPress={() => router.push('/guards')} />
         <ListRow label={t('Visitors each day')} onPress={() => router.push('/visitor-days')} />
         {held.length > 0 && <ListRow label={t('Money to pay back')} note={toPay ? t('{0} to pay back', toPay) : undefined} onPress={() => router.push('/pay-backs')} />}
         <ListRow label={t('App settings')} onPress={() => router.push('/settings')} />

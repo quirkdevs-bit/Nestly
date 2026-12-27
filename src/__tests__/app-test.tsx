@@ -7,7 +7,7 @@ import { renderRouter } from 'expo-router/testing-library';
 
 import * as sample from '@/data/sample';
 import { newSetup } from '@/data/setup';
-import { translate, type Language, type Phrase } from '@/i18n/translate';
+import { languages, translate, type Language, type Phrase } from '@/i18n/translate';
 import { sharePage } from '@/share-page';
 
 jest.mock('@/share-page', () => ({ sharePage: jest.fn(async () => true) }));
@@ -25,8 +25,13 @@ jest.mock('expo-font', () => ({ ...jest.requireActual('expo-font'), useFonts: ()
 
 const { kept } = SecureStore as unknown as { kept: Map<string, string> };
 const button = (name: string) => screen.getByRole('button', { name });
+const agreeing = { byItself: true };
+/** Everyone agrees to the privacy page as it comes, except where a test looks at the page itself. */
 const tap = async (name: string) => {
   await fireEvent.press(button(name));
+  if (!agreeing.byItself) return;
+  const yes = languages.map((l) => screen.queryByRole('button', { name: translate(l.id, 'I agree') })).find(Boolean);
+  if (yes) await fireEvent.press(yes);
 };
 const type = async (digits: string) => {
   for (const d of digits) await tap(d);
@@ -55,6 +60,7 @@ async function enter(phone: string, language: Language = 'en') {
 
 beforeEach(() => {
   kept.clear();
+  agreeing.byItself = true;
   jest.useFakeTimers({ now: new Date(2026, 11, 23, 9), doNotFake: ['setImmediate', 'queueMicrotask', 'nextTick'] });
 });
 afterEach(() => jest.useRealTimers());
@@ -685,6 +691,72 @@ test('emergency: opening it calls nobody, and a family member can be added, chan
   await tap('Emergency');
   expect(screen.queryByRole('button', { name: 'Call Mina' })).toBeNull();
   expect(button('Add a family member to call')).toBeTruthy();
+});
+
+test('privacy: nothing opens before a yes, and a yes can be taken back', async () => {
+  agreeing.byItself = false;
+  await signIn('9800000001');
+  expect(screen).toHavePathname('/consent');
+  await visit('/home');
+  expect(screen).toHavePathname('/consent');
+  expect(screen.getByText('What we keep, and why')).toBeTruthy();
+  await tap('ভাষা / भाषा / Language'); // They must be able to read it.
+  await tap('हिन्दी');
+  expect(screen.getByText(translate('hi', 'What we keep, and why'))).toBeTruthy();
+  await tap('ভাষা / भाषा / Language');
+  await tap('English');
+  await tap('No, sign out');
+  expect(screen).toHavePathname('/');
+  await enter('9800000001');
+  await pass(1);
+  await tap('I agree');
+  expect(screen).toHavePathname('/home');
+  await screen.unmount();
+  await open(); // Asked once, not each time the app opens.
+  expect(screen).toHavePathname('/home');
+
+  await visit('/me');
+  await tap('Privacy');
+  expect(screen.getByText('You agreed on 23 December 2026.')).toBeTruthy();
+  await tap('I no longer agree');
+  await pass(1);
+  await tap('No, keep using Nestly');
+  await pass(1);
+  await tap('I no longer agree');
+  await pass(1);
+  await tap('Yes, close Nestly for me');
+  expect(screen).toHavePathname('/');
+
+  await enter('9800000002');
+  await pass(1);
+  await tap('I agree');
+  await visit('/work');
+  expect(screen.getByText('1 stopped using Nestly')).toBeTruthy();
+  await visit('/residents');
+  await fireEvent.press(screen.getByText('Sarah, B-402'));
+  expect(screen.getByText(/^They stopped agreeing to the privacy page on 23 December/)).toBeTruthy();
+});
+
+test('privacy: each guard agrees for themselves, on the phone they share', async () => {
+  agreeing.byItself = false;
+  await signIn('9800000003');
+  await startShift();
+  expect(screen).toHavePathname('/consent');
+  expect(screen.getByText('The committee sees your name and your shifts.')).toBeTruthy();
+  await tap('No, end my shift');
+  expect(screen).toHavePathname('/duty');
+  await startShift();
+  await pass(1);
+  await tap('I agree');
+  expect(screen).toHavePathname('/gate');
+  await visit('/me');
+  await tap('Privacy');
+  await tap('I no longer agree');
+  await pass(1);
+  await tap('Yes, close Nestly for me');
+  expect(screen).toHavePathname('/duty');
+  await startShift();
+  expect(screen).toHavePathname('/consent');
 });
 
 test('a guest code works once', async () => {
@@ -1511,7 +1583,7 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   const look = () => read(screen.toJSON());
   // Names, flats, and the language question, which is always asked in all four languages.
   const society = newSetup().people.map((p) => p.name).join('|');
-  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Mina|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
+  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Mina|Supabase|Google|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
   const t = await signIn('9800000001', language);
   look();
   await tap(t('See who it is'));
@@ -1535,6 +1607,13 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   await fireEvent.press(screen.getByText(t('I am expecting someone')));
   look();
   await tap(t('Go back'));
+  await visit('/me');
+  look();
+  await tap(t('Privacy'));
+  look();
+  await tap(t('I no longer agree'));
+  look();
+  await visit('/home');
   await tap(t('Emergency'));
   look();
   await tap(t('Add a family member to call'));

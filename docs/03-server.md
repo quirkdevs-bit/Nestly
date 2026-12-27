@@ -51,6 +51,11 @@ It opens at http://localhost:8082. Use 9800000001 (Sarah), 9800000002 (Anita) or
   - The guard ticks it off, or the flat taps "I have it" if the guard forgot. Either can be undone for an hour.
   - An older copy of the app on a gate phone shows this answer as "Do not let in", so update gate phones first.
   - Not built: a photo or number of the parcel, a reminder for one that stays, and an alert when it arrives after a phone call.
+- **Privacy page** (`20261227170000_consent.sql`, on the project since 27 December 2026): after signing in, nothing opens until the person agrees (`src/app/consent.tsx`). Guards agree one by one, after their secret number. The text is in `src/data/privacy.ts` and docs/04-privacy.md.
+  - `consents` keeps who, which version, the language and when. A row can be closed, never changed or removed, not even with the master key.
+  - A change of wording needs a higher `PRIVACY_VERSION`; a test fails until it has one. Everyone is then asked again.
+  - "I no longer agree" is on the same page, under Language, then Privacy. It erases the alerts and the emergency number at once and signs them out. The committee sees "Stopped using Nestly" in People or Guards.
+  - The app does the asking. The database doesn't refuse someone who hasn't agreed: what it would give them is only what they may see anyway.
 - **Emergency** (`20261227160000_emergency.sql`, on the project since 27 December 2026): a button on every resident's home opens "Who do you want to call?" (`src/app/emergency.tsx`) with the guard, one family member and 112. Opening it calls nobody, and each call opens the phone's dialler, where the person still presses call.
   - The family member is each person's own choice. Nobody else can read it, and it isn't kept in the record of changes. It is erased when the person moves out.
   - The phone keeps its own copy of the numbers (`src/data/emergency.ts`), so that the same buttons are there when the app opens without internet. Signing out removes it.
@@ -92,7 +97,7 @@ It opens at http://localhost:8082. Use 9800000001 (Sarah), 9800000002 (Anita) or
 
 Steps 1 to 8 are done; 5 to 8 were sent from the command line on 26 December 2026. Step 9 was done the same day.
 
-Use made-up data only. Real residents wait for the consent screen, the security review and the lawyer's answers.
+Use made-up data only. Real residents wait for what docs/04-privacy.md lists as missing, the security review and the lawyer's answers.
 
 1. Create an account and a project at supabase.com. Choose the region **South Asia (Mumbai)**; it can't be changed later. Keep the database password in a password manager. The free plan is enough for now. It pauses after a week without use and has no automatic backups.
 2. In the Data API settings, turn off **Automatically expose new tables**. Do this before sending the database.

@@ -54,6 +54,7 @@ async function fill() {
   await helper('rekha');
   await helperCame();
   await call('rekha', 'set_emergency_contact', 'Mina', '9833333333');
+  await call('rekha', 'agree', 1, 'as');
   await call('rekha', 'report_problem', await flat('A-102'), 'Water', 'flat', '', null);
   await call('farida', 'send_notice', 'No water on 5 January.');
   await call('rekha', 'read_notices');
@@ -1121,4 +1122,43 @@ rule('Emergency contact: one for each person, seen by nobody else', async () => 
   assert.equal(await one(left), 1);
   await call('farida', 'end_person', await person('bimal')); // Moving out erases his.
   assert.equal(await one(left), 0);
+});
+
+rule('Consent: who agreed to what and when is kept for good, and stopping is as easy', async () => {
+  const mine = (who) => as(who, 'select version, language, withdrawn_at is not null as stopped from public.consents where person_id is not null order by agreed_at, version');
+  await call('rekha', 'agree', 1, 'as');
+  await call('rekha', 'agree', 1, 'en'); // Twice is once, and the first stands.
+  await call('bimal', 'agree', 1, 'bn');
+  assert.deepEqual(await mine('rekha'), [{ version: 1, language: 'as', stopped: false }]);
+  await refused(call('rekha', 'agree', 0, 'en'));
+  await refused(call('rekha', 'agree', 2, 'fr'));
+  for (const who of ['asha', 'other', 'stranger', 'gate']) assert.equal((await mine(who)).length, 0, who);
+  assert.equal((await mine('farida')).length, 2); // The committee.
+
+  await refused(call('gate', 'agree', 1, 'en'), /not_allowed/); // Nobody is on shift.
+  await startShift();
+  await call('gate', 'agree', 1, 'hi');
+  assert.deepEqual(await as('gate', 'select guard_id, person_id, language from public.consents'), [{ guard_id: w.guard, person_id: null, language: 'hi' }]);
+  assert.equal(await count('otherGate', 'consents'), 0);
+
+  await call('rekha', 'set_emergency_contact', 'Mina', '9833333333');
+  await call('rekha', 'save_alert_phone', 'a-phone-that-asked-for-alerts', 'en');
+  await call('rekha', 'stop_agreeing');
+  await call('rekha', 'stop_agreeing');
+  assert.deepEqual(await mine('rekha'), [{ version: 1, language: 'as', stopped: true }]);
+  assert.deepEqual(await mine('bimal').then((r) => r.filter((c) => !c.stopped).length), 1); // Same flat, his own.
+  assert.equal(await count('rekha', 'emergency_contacts'), 0);
+  assert.equal(await one('select count(*)::int from private.alert_phones'), 0);
+  await call('gate', 'stop_agreeing');
+  assert.equal(await one('select count(*)::int from public.consents where guard_id is not null and withdrawn_at is null'), 0);
+  await call('rekha', 'agree', 1, 'en'); // Back again: a new row, and the old one stays.
+  assert.equal((await mine('rekha')).length, 2);
+
+  for (const sql of [`update public.consents set language = 'hi' where withdrawn_at is null`, 'update public.consents set withdrawn_at = null', 'delete from public.consents', 'truncate public.consents']) {
+    await w.db.exec('savepoint key');
+    await refused(root(sql), /never_changes/);
+    await w.db.exec('rollback to savepoint key');
+  }
+  await refused(call('stranger', 'agree', 1, 'en'), /not_allowed/);
+  await refused(call('stranger', 'stop_agreeing'), /not_allowed/);
 });

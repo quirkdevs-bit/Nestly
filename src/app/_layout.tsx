@@ -83,7 +83,12 @@ function Screens() {
       <Stack.Protected guard={access.startShift} redirectTo={landing}>
         <Stack.Screen name="duty" />
         <Stack.Screen name="pin" />
+      </Stack.Protected>
+      <Stack.Protected guard={access.startShift || access.consent} redirectTo={landing}>
         <Stack.Screen name="language" />
+      </Stack.Protected>
+      <Stack.Protected guard={access.consent} redirectTo={landing}>
+        <Stack.Screen name="consent" />
       </Stack.Protected>
       <Stack.Protected guard={access.setup} redirectTo={landing}>
         <Stack.Screen name="setup" />
@@ -202,6 +207,7 @@ function Screens() {
       </Stack.Protected>
       <Stack.Protected guard={access.resident || access.guard || access.setup} redirectTo={landing}>
         <Stack.Screen name="me" />
+        <Stack.Screen name="privacy" />
       </Stack.Protected>
     </Stack>
   );

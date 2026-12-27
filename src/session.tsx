@@ -4,7 +4,7 @@ import { answerJoin, askToJoin, canMoveOut, changePhone, checkCode, checkGuestCo
 import type { AskResult, EnterResult } from '@/data/online';
 import { acceptMissing, checkedPayments, checkPayment, correctPayment, ownPaymentState, reportPayment } from '@/data/payments';
 import { addGuard, addPerson, answerUpi, checkOldDue, earlierDues, FIRST_PERSON, lastBilled, NEW_SOCIETY, newFlats, newSetup, openSociety, readyForBills, removeGuard, removePerson, sendBills, setGuardPin, setKind, setMonthlyAmount, setRole, undoOldDue, undoPeople, writeUpi } from '@/data/setup';
-import type { Alerts, Billing, CheckResult, Checks, CheckSaved, CommitteeData, EmergencyContact, EmergencyNumbers, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, Helper, HelperDay, HomeData, HomeKind, OtherMoney, Parcel, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
+import type { Alerts, Billing, CheckResult, Checks, CheckSaved, CommitteeData, Consent, EmergencyContact, EmergencyNumbers, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, Helper, HelperDay, HomeData, HomeKind, OtherMoney, Parcel, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
 import { creditToHold, holdCredit, payBack, undoPayBack } from '@/data/credits';
 import { addExpense, cancelExpense, canSeeAccounts, setTenantsSeeAccounts } from '@/data/expenses';
 import { newExtras } from '@/data/extras';
@@ -14,12 +14,14 @@ import { answerOf, changeAnswer, finish, newParcel, newVisit, recordCall, setLef
 import { foundIn } from '@/data/summary';
 import { draftStatement, publishStatement, writeOpening } from '@/data/statements';
 import { markNoticesRead, sendNotice, takeDownNotice } from '@/data/notices';
+import { agreement, newConsent, pageChanged, readConsents, stopConsents, stoppedAgreeing } from '@/data/privacy';
 import { answerProblem, markSeen, reportProblem, undoAnswer } from '@/data/problems';
 import { addSafetyItem, removeSafetyItem, renewSafetyItem } from '@/data/safety';
-import { localIso, todayIso } from '@/i18n/translate';
+import { localIso, todayIso, type Language } from '@/i18n/translate';
 import { load, save } from '@/storage';
 
 const KEY = 'nestly.account';
+const CONSENTS = 'nestly.consents';
 
 export type Session = { person: Person | null; gate: Gate | null; guard: Gate['guards'][number] | null; setup: Setup; extras: Extras };
 
@@ -63,10 +65,14 @@ export function accessFor({ person, gate, guard, setup, extras }: Session, onlin
 /** The screen each kind of sign-in lands on. Closed screens send people here. */
 export function landingFor(access: ReturnType<typeof accessFor>) {
   if (access.signedOut) return 'index';
+  if (access.consent) return 'consent';
   if (access.startShift) return 'duty';
   if (access.setup) return 'setup';
   return access.guard ? 'gate' : 'home';
 }
+
+/** Nothing opens for a person, or a guard on shift, who has not agreed to the privacy page as it is now. */
+export const untilAgreed = (access: ReturnType<typeof accessFor>, agreed: boolean) => (agreed || access.signedOut || access.startShift ? access : { ...closed, consent: true });
 
 /** Reads a saved account, ignoring anything damaged or no longer on the society's list. */
 export function readAccount(saved: string | null): Account | null {
@@ -81,7 +87,7 @@ export function readAccount(saved: string | null): Account | null {
   return null;
 }
 
-const closed = { signedOut: false, setup: false, resident: false, shared: false, sharedWork: false, accounts: false, committee: false, starting: false, bills: false, payments: false, startShift: false, guard: false };
+const closed = { signedOut: false, consent: false, setup: false, resident: false, shared: false, sharedWork: false, accounts: false, committee: false, starting: false, bills: false, payments: false, startShift: false, guard: false };
 
 export type NewPerson = { name?: string; role?: Role; flat?: string; kind?: HomeKind };
 
@@ -114,6 +120,18 @@ export type SessionValue = Session & {
   /** `taken`: it was used or cancelled already. */
   cancelGuest: (id: string) => Promise<'saved' | 'taken' | 'away'>;
   makeGuest: (name: string) => Promise<ExpectedGuest | 'many' | 'away'>;
+  privacy: {
+    who: 'resident' | 'guard';
+    agreed: Consent | null;
+    /** They agreed to an older page. */
+    changed: boolean;
+    /** Both are false when it could not be saved. */
+    agree: (language: Language) => Promise<boolean>;
+    /** Signs a person out, or ends the guard's shift. */
+    stop: () => Promise<boolean>;
+    /** For the committee: when this person or guard stopped agreeing. */
+    stopped: (id: string) => string | null;
+  };
   emergency: EmergencyNumbers;
   /** Null takes them off. False when it could not be saved. */
   setContact: (contact: EmergencyContact | null) => Promise<boolean>;
@@ -177,11 +195,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [societies, setSocieties] = useState(() => newExtras(todayIso()));
   const [newPerson, setNewPerson] = useState<NewPerson>({});
   const [contacts, setContacts] = useState<Record<string, EmergencyContact | null>>({});
+  const [consents, setConsents] = useState<Consent[]>([]);
   const [help, setHelp] = useState(() => newHelp());
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    load(KEY).then((saved) => {
+    Promise.all([load(KEY), load(CONSENTS)]).then(([saved, agreed]) => {
+      setConsents(readConsents(agreed));
       const known = readAccount(saved);
       setAccount(known);
       setVisits(getVisits(known));
@@ -195,6 +215,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const guard = gate?.guards.find((g) => g.id === guardId) ?? null;
     const society = person?.society === 'new' ? 'new' : 'running';
     const session = { person, gate, guard, setup, extras: societies[society] };
+    const me = person?.id ?? guard?.id;
+    const keepConsents = (next: Consent[]) => {
+      setConsents(next);
+      save(CONSENTS, JSON.stringify(next));
+    };
     const change = (next: Account | null) => {
       setAccount(next);
       setGuardId(null);
@@ -234,12 +259,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       nextStatement: (other) => draftStatement(societies[society], moneyIn, other),
       receipt: person && getLastReceipt(person, setup),
       committee: person && getCommittee(person, setup),
-      access: accessFor(session),
+      access: untilAgreed(accessFor(session), !!me && !!agreement(consents, me)),
       answerVisitor: async (_, answer) => {
         setVisitorAnswer(answer);
         const visitor = person && getHome(person, setup).visitor;
         if (visitor && answer === 'gate') setParcels([newParcel(visitor)]);
         return answer;
+      },
+      privacy: {
+        who: gate ? 'guard' : 'resident',
+        agreed: me ? agreement(consents, me) : null,
+        changed: !!me && pageChanged(consents, me),
+        agree: async () => {
+          if (me) keepConsents([...consents, newConsent(me)]);
+          return true;
+        },
+        stop: async () => {
+          if (me) keepConsents(stopConsents(consents, me));
+          if (person) {
+            setContacts((all) => ({ ...all, [person.id]: null }));
+            change(null);
+          } else setGuardId(null);
+          return true;
+        },
+        stopped: (id) => stoppedAgreeing(consents, id),
       },
       emergency: { guard: null, contact: (person && contacts[person.id]) ?? null },
       setContact: async (contact) => {
@@ -560,7 +603,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setNewPerson,
       signOut: () => change(null),
     };
-  }, [account, guardId, visitorAnswer, guests, parcels, payment, checks, reminded, visits, draft, setup, societies, newPerson, help, contacts, ready]);
+  }, [account, guardId, visitorAnswer, guests, parcels, payment, checks, reminded, visits, draft, setup, societies, newPerson, help, contacts, consents, ready]);
   return <SessionContext value={value}>{children}</SessionContext>;
 }
 

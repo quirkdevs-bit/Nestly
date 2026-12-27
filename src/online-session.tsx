@@ -9,14 +9,16 @@ import { answerVisit, cancelGuest, collectParcel, forgetCodes, loadVisitor, make
 import { saveContact } from '@/data/online-emergency';
 import { addHelper, endHelper, loadHelperDays } from '@/data/online-helpers';
 import { addExpense, addSafety, answerHall, answerProblem, askForHall, cancelExpense, cancelHall, photoLink, publishStatement, readNotices, removeSafety, renewSafety, reporterPhone, seeProblem, sendBills, sendNotice, sendReport, setHall, setMonthlyAmount, setTenantsSeeAccounts, takeDownNotice, writeOpening } from '@/data/online-shared';
+import { agree, stopAgreeing } from '@/data/online-privacy';
 import * as onlineSetup from '@/data/online-setup';
+import { agreement, pageChanged, stoppedAgreeing } from '@/data/privacy';
 import { newSetup } from '@/data/setup';
 import type { Checks, PaymentReport, PaymentState, VisitDraft } from '@/data/types';
 import { todayIso } from '@/i18n/translate';
 import { useOnlineGate } from '@/online-gate';
 import { clearKind } from '@/phone-alerts';
 import { server } from '@/server';
-import { accessFor, SessionContext, type NewPerson, type SessionValue } from '@/session';
+import { accessFor, SessionContext, untilAgreed, type NewPerson, type SessionValue } from '@/session';
 import { useAlerts } from '@/use-alerts';
 
 /** How often an open home looks for someone at the gate, and reads everything else again. */
@@ -107,7 +109,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
   const flatId = account?.person && !account.person.livesElsewhere ? account.flatId : null;
   const flat = account?.person?.flat;
   const signedIn = !!account;
-  const alerts = useAlerts(!!account?.person, useCallback(() => void refresh(true), [refresh]));
+  const alerts = useAlerts(!!account?.person && !!agreement(account.consents, account.person.id), useCallback(() => void refresh(true), [refresh]));
   useEffect(() => {
     if (!signedIn) return;
     const open = () => AppState.currentState !== 'background';
@@ -144,6 +146,8 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
     const gate = account?.gate ?? null;
     const making = account?.setup;
     const session = { person: account?.person ?? null, gate, guard: gate?.guards.find((g) => g.id === gateWork.guardId) ?? null, setup: account?.people ? { ...empty.setup, people: [...account.people.listed, ...account.people.guards], joinAsks: account.people.asks, ...making?.state, lastChange: listChange && { name: listChange.name, kind: listChange.kind, before: listChange.undo && [] } } : empty.setup, extras: account?.person ? { ...empty.extras, notices: account.notices, problems: account.problems, hall: account.hall, safety: account.safety, tenantsSeeAccounts: account.tenantsSeeAccounts, expenses: account.accounts?.expenses ?? [], credits: account.people?.held ?? account.accounts?.credits ?? [], books: account.accounts?.books ?? empty.extras.books } : empty.extras };
+    const consents = account?.consents ?? [];
+    const me = session.person?.id ?? session.guard?.id;
     const checking = account?.payment;
     /** Read again whether it was saved or not: a refusal means something changed. */
     const then = async <T,>(saved: T) => {
@@ -167,13 +171,29 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
         // Tried again with the next minute's read, never at once: the screen would ask without end.
       }
     };
+    const signOut = () => {
+      alerts.stop(); // First, while the server still knows who this is.
+      asked.current++;
+      loaded.current = false;
+      setAccount(null);
+      setSaid(null);
+      setChecks({});
+      setDraft({});
+      setNewPerson({});
+      setListChange(null);
+      setJustOpened(false);
+      gateWork.leaveGate();
+      forgetCodes();
+      keepEmergency(null);
+      leave();
+    };
     const payment: PaymentState | null = checking === 'waiting' ? (said === 'unsure' ? 'unsure' : 'paid') : checking === 'missing' ? 'missing' : said === 'opened' ? 'opened' : null;
     return {
       ...session,
       ready,
       online: true,
       tryAgain: away ? () => refresh() : null,
-      access: accessFor(session, { committee: !!account?.society, accounts: !!account?.accounts, stage: making ? (making.first && (!making.state.open || justOpened) ? 'setup' : 'starting') : null }),
+      access: untilAgreed(accessFor(session, { committee: !!account?.society, accounts: !!account?.accounts, stage: making ? (making.first && (!making.state.open || justOpened) ? 'setup' : 'starting') : null }), !!me && !!agreement(consents, me)),
       askForCode: async (phone) => ({ result: await askForCode(phone) }),
       enterCode: async (phone, code) => {
         const result = await enterCode(phone, code);
@@ -291,22 +311,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
         correctCheck: async (id, to, was) => (account?.person ? then(await correctCheck(account.person.id, id, was, to)) : 'away'),
       },
       alerts,
-      signOut: () => {
-        alerts.stop(); // First, while the server still knows who this is.
-        asked.current++;
-        loaded.current = false;
-        setAccount(null);
-        setSaid(null);
-        setChecks({});
-        setDraft({});
-        setNewPerson({});
-        setListChange(null);
-        setJustOpened(false);
-        gateWork.leaveGate();
-        forgetCodes();
-        keepEmergency(null);
-        leave();
-      },
+      signOut,
       answerVisitor: async (id, answer) => {
         const stands = await answerVisit(id, answer);
         if (stands !== 'away') refresh(true);
@@ -329,6 +334,21 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
           refresh(true);
         }
         return result;
+      },
+      privacy: {
+        who: gate ? 'guard' : 'resident',
+        agreed: me ? agreement(consents, me) : null,
+        changed: !!me && pageChanged(consents, me),
+        agree: async (language) => then(await agree(language)),
+        stop: async () => {
+          if (!(await stopAgreeing())) return false;
+          if (gate) {
+            gateWork.endShift();
+            await refresh(true);
+          } else signOut();
+          return true;
+        },
+        stopped: (id) => stoppedAgreeing(consents, id),
       },
       emergency: { guard: account?.home?.phones?.guard ?? null, contact: account?.contact ?? null },
       setContact: async (contact) => then(await saveContact(contact)),

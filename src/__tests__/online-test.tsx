@@ -6,6 +6,7 @@ import { AppState, Linking, Share } from 'react-native';
 
 import { pictureType } from '@/data/online-shared';
 import * as PhoneAlerts from '@/phone-alerts';
+import { PRIVACY_VERSION } from '@/data/privacy';
 import { server } from '@/server';
 import { loadLong, saveLong } from '@/storage';
 
@@ -118,6 +119,11 @@ jest.mock('@/server', () => {
         if (name === 'collect_parcel' && visit) visit.left_at = a.p_collected ? at : null;
         if (name === 'record_exit' && visit) visit.left_at = a.p_left ? at : null;
         if (name === 'set_emergency_contact') state.tables.emergency_contacts = [{ name: a.p_name, phone: a.p_phone }];
+        const on = state.tables.shifts.some((h) => !h.ended_at) ? 'u1' : null;
+        const signedIn = state.tables.sign_ins.find((s) => s.phone === state.phone)?.person_id ?? null;
+        const mine = (c: Record<string, unknown>) => (signedIn ? c.person_id === signedIn : c.guard_id === on);
+        if (name === 'agree') state.tables.consents.push({ person_id: signedIn, guard_id: signedIn ? null : on, version: a.p_version, agreed_at: at, withdrawn_at: null });
+        if (name === 'stop_agreeing') state.tables.consents.filter(mine).forEach((c) => (c.withdrawn_at ??= at));
         if (name === 'remove_emergency_contact') state.tables.emergency_contacts = [];
         const came = state.tables.helper_visits;
         if (name === 'add_helper') {
@@ -349,6 +355,7 @@ beforeEach(() => {
     tables: {
       visits: [],
       emergency_contacts: [],
+      consents: [...['x1', 'x2', 'x3', 'x4', 'x9'].map((id) => ({ person_id: id, guard_id: null })), ...['u1', 'u2'].map((id) => ({ person_id: null, guard_id: id }))].map((who) => ({ ...who, version: PRIVACY_VERSION, agreed_at: '2026-12-01T05:00:00+00:00', withdrawn_at: null })),
       helper_homes: [],
       helper_visits: [],
       shifts: [],
@@ -1919,6 +1926,7 @@ describe('setting up a new society', () => {
     await tap('Sign out');
 
     await signIn('9800000102');
+    await tap('I agree'); // New here, so they are asked first.
     await fireEvent.press(screen.getByRole('tab', { name: 'Committee' }));
     await tap('Check now');
     expect(screen.getByText('palm@madeup')).toBeTruthy();
@@ -2089,4 +2097,26 @@ test('emergency: the calls do not wait for a sign-in that takes long to renew', 
   expect(button('Call 112')).toBeTruthy();
   await act(async () => answer());
   expect(screen.getByText(/Sarah/)).toBeTruthy();
+});
+
+test('privacy: asked before anything opens, saved on the server, asked again when the page changes, and taken back', async () => {
+  state.tables.consents = [{ person_id: 'x1', guard_id: null, version: PRIVACY_VERSION - 1, agreed_at: '2026-12-01T05:00:00+00:00', withdrawn_at: null }];
+  await signIn('9800000001');
+  expect(screen).toHavePathname('/consent');
+  expect(screen.getByText('This page has changed')).toBeTruthy();
+  state.down = true;
+  await tap('I agree');
+  expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+  state.down = false;
+  await later();
+  await tap('I agree');
+  expect(state.calls).toContainEqual(['agree', { p_version: PRIVACY_VERSION, p_language: 'en' }]);
+  expect(screen).toHavePathname('/home');
+
+  await act(async () => router.push('/privacy'));
+  await tap('I no longer agree');
+  await later();
+  await tap('Yes, close Nestly for me');
+  expect(state.calls.some(([name]) => name === 'stop_agreeing')).toBe(true);
+  expect(screen).toHavePathname('/');
 });

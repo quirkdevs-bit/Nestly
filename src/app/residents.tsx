@@ -12,7 +12,7 @@ import { useSession } from '@/session';
 /** Everyone living in an open society. During setup, people.tsx does this job. */
 export default function ResidentsScreen() {
   const { t } = useLanguage();
-  const { person, setup, setNewPerson } = useSession();
+  const { person, setup, setNewPerson, privacy } = useSession();
   const [find, setFind] = useState('');
   if (!person) return null;
   const words = find.trim().toLowerCase();
@@ -33,7 +33,7 @@ export default function ResidentsScreen() {
           <ListRow
             key={id}
             label={`${name}, ${flat}`}
-            note={role === 'committee' ? t('Committee') : t(homeKinds.find((k) => k.kind === kind)!.label)}
+            note={privacy.stopped(id) ? t('Stopped using Nestly') : role === 'committee' ? t('Committee') : t(homeKinds.find((k) => k.kind === kind)!.label)}
             onPress={() => router.push({ pathname: '/resident', params: { id } })}
           />
         ))}

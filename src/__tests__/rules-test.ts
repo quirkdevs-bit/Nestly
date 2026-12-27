@@ -13,6 +13,7 @@ import { answerOf, canChange, changeAnswer, finish, insideNow, recordCall } from
 import { fontFor } from '@/components/text';
 import { formatDay, formatRupees, formatWhen, greeting, translate } from '@/i18n/translate';
 import words from '@/i18n/words.json';
+import { agreement, pageChanged, PRIVACY_VERSION, privacyPage, readConsents, stoppedAgreeing } from '@/data/privacy';
 import { accessFor, readAccount, type Session } from '@/session';
 import { fonts } from '@/theme';
 
@@ -27,7 +28,7 @@ const gate = getGate('g1')!;
 const { running, new: starting } = newExtras('2026-12-23');
 
 describe('access', () => {
-  const none = { signedOut: false, resident: false, shared: false, sharedWork: false, accounts: false, committee: false, startShift: false, guard: false, setup: false, starting: false, bills: false, payments: false };
+  const none = { signedOut: false, consent: false, resident: false, shared: false, sharedWork: false, accounts: false, committee: false, startShift: false, guard: false, setup: false, starting: false, bills: false, payments: false };
   test.each([
     ['nobody', { person: null, gate: null, guard: null }, { signedOut: true }],
     ['resident', { person: sarah, gate: null, guard: null }, { resident: true, shared: true, accounts: true }],
@@ -622,4 +623,21 @@ describe('wording', () => {
     expect(formatWhen('en', '2026-12-09T19:05', now)).toBe('9 December, 7:05 in the evening');
     expect([3, 4, 11, 12, 16, 17].map((h) => greeting(h).slice(5, 12))).toEqual(['evening', 'morning', 'morning', 'afterno', 'afterno', 'evening']);
   });
+});
+
+test('the privacy page: a change of wording needs a new version, so that everyone is asked again', () => {
+  const text = JSON.stringify(privacyPage);
+  const print = [...text].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 1_000_000_007, 7);
+  // Changed the page? Raise PRIVACY_VERSION, add the new text to docs/04-privacy.md, and write both numbers here.
+  expect([PRIVACY_VERSION, print]).toEqual([1, 706559689]);
+});
+
+test('the privacy page: who agreed, to which page, and who stopped', () => {
+  const yes = { who: 'a', version: PRIVACY_VERSION, at: '2026-12-01T10:00', stoppedAt: null };
+  const old = { ...yes, version: PRIVACY_VERSION - 1 };
+  const over = { ...yes, stoppedAt: '2026-12-02T10:00' };
+  expect([agreement([yes], 'a'), agreement([old], 'a'), agreement([over], 'a'), agreement([yes], 'b')]).toEqual([yes, null, null, null]);
+  expect([pageChanged([old], 'a'), pageChanged([over], 'a'), pageChanged([], 'a'), pageChanged([old, yes], 'a')]).toEqual([true, false, false, false]);
+  expect([stoppedAgreeing([over], 'a'), stoppedAgreeing([over, yes], 'a'), stoppedAgreeing([], 'a')]).toEqual(['2026-12-02T10:00', null, null]);
+  expect(readConsents('{')).toEqual([]);
 });

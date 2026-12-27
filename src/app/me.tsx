@@ -1,5 +1,7 @@
+import { router } from 'expo-router';
+
 import { LanguageChoice } from '@/components/language-choice';
-import { BackButton, Body, Button, Footer, Screen } from '@/components/ui';
+import { BackButton, Body, Button, Footer, ListRow, Screen } from '@/components/ui';
 import { goBack } from '@/go-back';
 import { useLanguage } from '@/i18n/language';
 import { useSession } from '@/session';
@@ -29,6 +31,7 @@ export default function MeScreen() {
       }>
       <BackButton onPress={goBack} />
       <LanguageChoice onChosen={goBack} />
+      <ListRow label={t('Privacy')} onPress={() => router.push('/privacy')} />
     </Screen>
   );
 }

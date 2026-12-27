@@ -18,8 +18,8 @@ import { useOnce } from '@/use-once';
 
 /** One person: a new number, joining or leaving the committee, and moving out. What happens to the flat's money is said before anything changes. */
 export default function ResidentScreen() {
-  const { t } = useLanguage();
-  const { person, online, setup, checks, committee, extras, shared } = useSession();
+  const { t, day } = useLanguage();
+  const { person, online, setup, checks, committee, extras, shared, privacy } = useSession();
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const [asking, setAsking] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -149,6 +149,7 @@ export default function ResidentScreen() {
     );
   }
 
+  const stopped = privacy.stopped(id);
   const canTake = canTakeOff(person, setup, id);
   const canChange = canChangePhone(person, setup, id);
   const canMove = canMoveOut(person, setup, id);
@@ -169,6 +170,7 @@ export default function ResidentScreen() {
       <BackButton onPress={goBack} />
       <Heading>{name}</Heading>
       <Body style={{ fontSize: 22, lineHeight: 31, color: colors.ink }}>{`${[flat, ...(listed.otherFlats ?? [])].join(', ')}\n${phone.slice(0, 5)} ${phone.slice(5)}\n${t(homeKinds.find((k) => k.kind === kind)!.label)}`}</Body>
+      {stopped && <Body>{t('They stopped agreeing to the privacy page on {0}. Ask them whether to take them off the list.', day(stopped.slice(0, 10)))}</Body>}
       {credit > 0 && <Body>{t('{0} has {1} credit.', flat, formatRupees(credit))}</Body>}
       {canTake && <Body>{t('Only {0} can change their number while they are on the committee.', name)}</Body>}
       {request && <JoinWaiting name={name} by={request.by.id} />}

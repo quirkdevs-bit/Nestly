@@ -329,6 +329,8 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 
 **Emergency button (27 December 2026):** on every resident's home. It opens large buttons for the guard, a family member they chose and 112, and works without internet once they have signed in. It only makes phone calls: no alarm at the gate.
 
+**Privacy page (27 December 2026):** asked once after signing in, in the person's own language: what is kept and why, who sees it, how long, and their rights. Saying no signs them out, and a yes can be taken back later. Guards have their own version. What is still missing before real residents is in [04-privacy.md](04-privacy.md).
+
 **Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
 
 **New phone numbers (25 December 2026):** the committee changes a resident's number under People. A committee member changes only their own. If they have lost the old one, another member takes them off the committee, changes it, and asks for them to join again.
@@ -342,7 +344,7 @@ The page to test is now "My window prototype": **one app with one sign-in**. The
 - **Committee member:** two views, "My home" and "Committee", with a switch at the top. In the committee view, each window in the drawing is a flat, and lit windows have paid. Payments are checked one at a time, with Undo. "Committee work" has monthly bills, adding an expense with its bill photo, broken things, writing a notice, and people. Undo stays until the next answer or until they leave the screen; in the real app the receipt must go out only then. Nobody is shown their own flat's payment to check. The reference number is optional: without one, the committee matches by flat, amount and day.
 - **New society:** the first person checks the flats, enters the UPI ID, chooses the committee and guards. A second committee member confirms the UPI ID, then the first bills go out.
 - **Guard:** one question per screen, a large number pad, and a full green or red-brown answer screen with a tick or a cross.
-- **Not yet drawn in this style:** meetings, the vendor link, the consent screen at first sign-in, and our own admin page.
+- **Not yet drawn in this style:** meetings, the vendor link, and our own admin page.
 
 **Languages (decided 22 December 2026, Hindi added 25 December 2026): English, Assamese, Bengali and Hindi in the MVP, more later.**
 

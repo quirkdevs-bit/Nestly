@@ -64,6 +64,8 @@ export type Gate = { id: string; number: number; phone: string; guards: { id: st
 export type Visitor = { id: string; name: string; reason: Reason; flat: string; guardName: string | null };
 /** `gate`: a delivery that the guard keeps until the flat collects it. */
 export type VisitorAnswer = 'in' | 'out' | 'gate';
+/** One yes to the privacy page, by a person or a guard. `stoppedAt`: when they took it back. */
+export type Consent = { who: string; version: number; at: string; stoppedAt: string | null };
 /** Someone in the family to call in an emergency. Only the person who chose them sees it. */
 export type EmergencyContact = { name: string; phone: string };
 export type EmergencyNumbers = { guard: string | null; contact: EmergencyContact | null };

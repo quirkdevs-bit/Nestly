@@ -13,8 +13,8 @@ import { useOnce } from '@/use-once';
 
 /** One guard: a new secret number, or off the list for good. */
 export default function GuardScreen() {
-  const { t } = useLanguage();
-  const { person, setup, shared } = useSession();
+  const { t, day } = useLanguage();
+  const { person, setup, shared, privacy } = useSession();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState('');
@@ -61,6 +61,7 @@ export default function GuardScreen() {
     );
   }
 
+  const stopped = privacy.stopped(guard.id);
   return (
     <Screen
       footer={
@@ -72,6 +73,7 @@ export default function GuardScreen() {
       <BackButton onPress={goBack} />
       <Heading>{guard.name}</Heading>
       <Body style={{ fontSize: 22, lineHeight: 31, color: colors.ink }}>{t('Guard')}</Body>
+      {stopped && <Body>{t('They stopped agreeing to the privacy page on {0}. Ask them whether to take them off the list.', day(stopped.slice(0, 10)))}</Body>}
       {guard.onDuty && <Body>{t('At the gate now')}</Body>}
       <Body>{t('If they forget their secret number, give them a new one.')}</Body>
     </Screen>
