@@ -56,6 +56,11 @@ It opens at http://localhost:8082. Use 9800000001 (Sarah), 9800000002 (Anita) or
   - A change of wording needs a higher `PRIVACY_VERSION`; a test fails until it has one. Everyone is then asked again.
   - "I no longer agree" is on the same page, under Language, then Privacy. It erases the alerts and the emergency number at once and signs them out. The committee sees "Stopped using Nestly" in People or Guards.
   - The app does the asking. The database doesn't refuse someone who hasn't agreed: what it would give them is only what they may see anyway.
+- **Erasing after 1 year** (`20261228090000_erase.sql`, on the project since 28 December 2026): Supabase's timer (`pg_cron`) runs `private.erase_old()` every night at 3. What goes and what stays is in docs/04-privacy.md.
+  - It is all or nothing, and a missed night is made up for by the next.
+  - The record of changes still can't be changed, not even with the master key. Its lock opens only for copies of what is due to go.
+  - A new table that holds a name or phone number needs a line in `erase_old()`, and in `copy_goes()` if its changes are recorded.
+  - To see that it ran: `select * from private.erasings order by at desc limit 7`. It holds numbers only. If a night is missing, `cron.job_run_details` says why.
 - **Emergency** (`20261227160000_emergency.sql`, on the project since 27 December 2026): a button on every resident's home opens "Who do you want to call?" (`src/app/emergency.tsx`) with the guard, one family member and 112. Opening it calls nobody, and each call opens the phone's dialler, where the person still presses call.
   - The family member is each person's own choice. Nobody else can read it, and it isn't kept in the record of changes. It is erased when the person moves out.
   - The phone keeps its own copy of the numbers (`src/data/emergency.ts`), so that the same buttons are there when the app opens without internet. Signing out removes it.
@@ -181,7 +186,7 @@ Steps 1 to 4 are for a person, about once:
 - Real code messages. India needs the sender and message text registered first, and each message costs money
 - Alerts on iPhones, and alerts about safety dates, broken things, the hall and payments
 - Meetings, vendor links, consent, data requests and support visits, so tests 14 and 16 are waiting
-- Erasing old records, and signing one lost phone out everywhere
+- Signing one lost phone out everywhere
 - App screens for changing someone's name or kind of home once a society is open. The database is ready for them
 - A message to the old number when a number changes, and a code to the new one before it is saved
 

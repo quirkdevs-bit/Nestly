@@ -64,9 +64,20 @@ It opens with: "This is what Nestly keeps about you. Read it, or ask someone to 
 - You can stop agreeing at any time. Tap Language, then Privacy.
 - If the answer does not satisfy you, you can complain to the Data Protection Board of India.
 
+## What is erased, and when
+
+Every night at 3 (`supabase/migrations/20261228090000_erase.sql`), once it is more than a year old:
+
+- **Visits, guest codes and each day a helper came.** A helper stays while a flat still has them, and goes a year after the last flat ended it or moved out.
+- **The phone number of someone who moved out**, a year after they left their last flat: in the record of changes, beside credit still owed to them, and in Supabase's list of numbers that signed in. Their name stays, because it is on bills and receipts. The credit is still owed, so the committee should pay it back within the year.
+- **A guard who left**, with their shifts and secret number.
+- **The proof that they agreed**, for both.
+
+The copies in the record of changes go too. Bills, payments, receipts, expenses and statements stay. An earlier number of someone who still lives here also stays in the record of changes. Erased means gone: there is no way back.
+
 ## Missing before real residents
 
-1. **Erasing after 1 year is promised but not built.** Nothing is erased by itself yet: visits, guest codes, daily help, the phone numbers of people who left, guards who left, and their traces in the record of changes. The oldest real record would be a year old one year after the first society starts, but build it before then.
+1. **How long problems, hall bookings and notices are kept** is not on the page, and they are never erased. Decide a time for them, the photos included, and add it to the page.
 2. **Requests to see, correct or erase** go to the committee by phone. The app doesn't record them yet, or the answer within 90 days.
 3. **A way to reach us.** The page names only the committee. The law expects a contact for whoever is responsible, so we need a phone number or email address.
 4. **Visitors and daily help never see this page.** Put a notice at the gate. Suggested words: "The guard writes down your name, phone number and which flat you visit, so that the flat can decide. The flat sees it for 90 days and it is erased after 1 year. Questions: ask the committee."

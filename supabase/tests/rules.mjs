@@ -1162,3 +1162,120 @@ rule('Consent: who agreed to what and when is kept for good, and stopping is as 
   await refused(call('stranger', 'agree', 1, 'en'), /not_allowed/);
   await refused(call('stranger', 'stop_agreeing'), /not_allowed/);
 });
+
+/** Everything the whole database holds, as text, to look for a name or number in. */
+const everything = async () => {
+  let all = '';
+  for (const { t } of await root(`select format('%I.%I', schemaname, tablename) as t from pg_tables where schemaname in ('public', 'private', 'auth')`)) all += t + JSON.stringify(await root(`select * from ${t}`));
+  return all;
+};
+const erase = () => one('select private.erase_old()');
+const nothingErased = (done) => assert.deepEqual(Object.entries(done).filter(([, n]) => n !== 0), []);
+
+/** A year's worth of people who come and go. All of it is from 10 December 2026. */
+async function oldTimes() {
+  await root(`update auth.users set created_at = '2026-12-10T10:00+05:30'`);
+  await root(`insert into auth.audit_log_entries (payload, created_at) values ('{"phone": "919800000005"}', '2026-12-05')`);
+  await bill();
+  await call('tapan', 'report_payment', await flat('A-103'), 700000, true, 'T1').then((id) => call('farida', 'check_payment', id, true));
+  await startShift();
+  await call('gate', 'agree', 1, 'hi');
+  await call('tapan', 'agree', 1, 'bn');
+  await call('rekha', 'agree', 1, 'as');
+  const seen = await visit('A-102', 'Oldvisitor');
+  await call('rekha', 'answer_visit', seen, true);
+  await call('gate', 'record_exit', seen);
+  const [{ code }] = [await call('rekha', 'make_guest_code', await flat('A-102'), 'Oldguest')].flat();
+  await as('gate', 'select * from public.use_guest_code($1)', [code]);
+  await call('rekha', 'make_guest_code', await flat('A-102'), 'Neverused');
+  await helper('rekha', 'A-102', 'Oldhelp', '9822222222');
+  await helperCame('9822222222');
+  await helper('rekha', 'A-102', 'Stillhelps', '9844444444');
+  await helperCame('9844444444');
+  await helper('tapan', 'A-103', 'Leftbehind', '9855555555');
+  await call('rekha', 'end_helper', await one(`select id from public.helper_homes where name = 'Oldhelp'`));
+  await call('farida', 'end_person', await person('tapan'));
+  await call('farida', 'reset_pin', w.guard, '4321');
+  await call('farida', 'end_guard', w.guard);
+  await call('farida', 'finish_checking');
+}
+const GOES = ['Oldvisitor', 'Oldguest', 'Neverused', 'Oldhelp', '9822222222', 'Leftbehind', '9855555555', 'Ramesh', '9811111111', people.tapan];
+
+rule('Erasing: nothing goes before its year is over', async () => {
+  await oldTimes();
+  const before = await everything();
+  for (const word of GOES) assert.ok(before.includes(word), `${word} is there to begin with`);
+  for (const day of ['2026-12-10T23:00', '2027-06-01T03:00', '2027-12-10T03:00']) {
+    await at(day);
+    nothingErased(await erase());
+  }
+  const strip = (text) => text.replace(/private\.erasings.*?\]/, '');
+  const kept = strip(await everything());
+  for (const word of GOES) assert.ok(kept.includes(word), `${word} is still there`);
+});
+
+rule('Erasing: after a year it is gone everywhere, the record of changes and the sign-in list included', async () => {
+  await oldTimes();
+  const money = ['bills', 'payments', 'receipts', 'earlier_dues', 'society_settings', 'residences', 'people', 'flats', 'sign_ins', 'committee_members'];
+  const rows = async () => Object.fromEntries(await Promise.all(money.map(async (t) => [t, await root(`select * from public.${t} order by 1`)])));
+  const before = await rows();
+  const others = await one(`select count(*)::int from public.changes where record not in ('visits', 'helper_visits', 'helper_homes', 'helpers', 'guards')`);
+  const dues = await call('farida', 'my_dues');
+  await at('2027-12-12T03:00');
+  const done = await erase();
+  assert.deepEqual([done.visits, done.guest_codes, done.helper_visits, done.helper_homes, done.helpers, done.guards, done.consents, done.credit_phones], [2, 2, 2, 2, 2, 1, 2, 1]);
+  const left = await everything();
+  for (const word of GOES) assert.ok(!left.includes(word), `${word} is gone`);
+
+  assert.deepEqual(await rows(), before); // The accounts, and the names on them.
+  assert.ok(left.includes('Tapan'));
+  assert.deepEqual(await call('farida', 'my_dues'), dues);
+  assert.equal(await one('select count(*)::int from public.held_credits where phone is null and amount > 0'), 1); // Still owed.
+  assert.equal(await one(`select count(*)::int from public.changes where record not in ('visits', 'helper_visits', 'helper_homes', 'helpers', 'guards')`), others + 1); // The credit losing its number.
+  // Someone who still comes keeps their place, and those who live here their sign-in and their yes.
+  assert.ok(left.includes('Stillhelps') && left.includes('9844444444'));
+  assert.equal((await root(`select 1 from auth.users where phone = any ($1)`, [['farida', 'bimal', 'rekha', 'asha', 'gate'].map((p) => `91${people[p]}`)])).length, 5);
+  assert.equal((await root(`select 1 from auth.users where phone = '919600000001'`)).length, 0); // On no list.
+  assert.equal(await one('select count(*)::int from public.consents'), 1);
+  nothingErased(await erase()); // Twice is once.
+});
+
+rule('Erasing: what is newer stays, for people who are still here and those who left lately', async () => {
+  await oldTimes();
+  await at('2027-11-01T10:00');
+  const bikram = await call('farida', 'add_guard', 'Bikram', '1111');
+  await call('gate', 'start_shift', bikram, '1111');
+  await visit('A-102', 'Newvisitor');
+  await helperCame('9844444444');
+  await call('farida', 'change_phone', await person('asha'), '9866666666');
+  await call('farida', 'end_person', await person('rekha'));
+  await call('farida', 'end_guard', bikram);
+  await at('2027-12-12T03:00');
+  await erase();
+  const left = await everything();
+  for (const word of ['Newvisitor', 'Bikram', people.rekha, '9866666666', 'Stillhelps']) assert.ok(left.includes(word), word);
+  assert.equal(await one('select count(*)::int from public.helper_visits'), 1);
+  await at('2028-11-03T03:00');
+  await erase();
+  const later = await everything();
+  for (const word of ['Newvisitor', 'Bikram', people.rekha]) assert.ok(!later.includes(word), `${word} later`);
+  assert.ok(later.includes('Stillhelps')); // Bimal still lives there.
+});
+
+rule('Erasing: nobody can start it, and the record of changes opens for nothing else', async () => {
+  await oldTimes();
+  for (const who of ['anon', 'rekha', 'farida', 'gate']) await refused(as(who, 'select private.erase_old()'), /permission denied/);
+  await at('2027-12-12T03:00');
+  const tries = [
+    `delete from public.changes where record in ('payments', 'bills', 'sign_ins', 'people')`,
+    `update public.changes set new = new - 'phone' - 'person_id' where record = 'sign_ins' and new ->> 'phone' = '91${people.tapan}'`,
+    `update public.changes set new = new - 'phone' where record = 'sign_ins' and new ->> 'phone' = '91${people.farida}'`,
+    `update public.changes set person_id = null where record = 'visits'`,
+    `delete from public.consents where person_id = (select person_id from public.sign_ins where phone = '91${people.rekha}')`,
+  ];
+  for (const sql of tries) {
+    await w.db.exec('savepoint key');
+    await refused(root(sql), /never_changes/);
+    await w.db.exec('rollback to savepoint key');
+  }
+});
