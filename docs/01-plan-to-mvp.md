@@ -355,6 +355,14 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 - The committee types the last day printed on the certificate, because official Assam forms disagree on how long one lasts. It is told 60 days before, for the other parts 30.
 - Not built: a photo of the certificate, and an alert on the phone when a date is close.
 
+**I am moving out (28 December 2026, on the project):** a resident says that they are leaving, under Language: only them or everyone at home, the last day, and a UPI ID for money the society owes them, if they want. The page lists what is still open: dues or credit, parcels, daily help, hall bookings, and a reminder about keys.
+
+- Nothing closes until a committee member from another flat confirms it, on the last day or later. Until then anyone at home can take it back.
+- A whole home leaves in one go. Someone who came to live there after it was sent stays, and so does an owner who lives elsewhere.
+- Credit is held for whoever paid it, as before. The pay-back page shows the UPI ID and who wrote it, which may not be the person who paid.
+- The committee can still record a move itself under People, such as for someone who leaves early or doesn't use the app.
+- Not built: an alert to the committee's phones, changing the day without taking it back first, a no-dues letter, and choosing between two flats. Dues don't block a move: they stay with the flat.
+
 **Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
 
 **New phone numbers (25 December 2026):** the committee changes a resident's number under People. A committee member changes only their own. If they have lost the old one, another member takes them off the committee, changes it, and asks for them to join again.

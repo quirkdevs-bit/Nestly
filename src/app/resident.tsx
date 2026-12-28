@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { JoinWaiting } from '@/components/join-waiting';
 import { BackButton, Body, Button, Footer, Heading, Problem, Screen } from '@/components/ui';
 import { creditOf, creditToHold } from '@/data/credits';
+import { openMoves } from '@/data/moving';
 import { canChangePhone, canMoveOut, canTakeOff, getPeople, joinAsks, someoneCanAgree, takeOff } from '@/data/sample';
 import { homeKinds } from '@/data/setup';
 import { applyChecks } from '@/data/summary';
@@ -154,6 +155,7 @@ export default function ResidentScreen() {
   const canChange = canChangePhone(person, setup, id);
   const canMove = canMoveOut(person, setup, id);
   const request = joinAsks(setup, person).find((a) => a.who.id === id);
+  const move = openMoves(extras, person).find((m) => m.person === id);
   const mayAsk = role === 'resident' && !request && someoneCanAgree(setup, person, person.id);
   return (
     <Screen
@@ -171,13 +173,14 @@ export default function ResidentScreen() {
       <Heading>{name}</Heading>
       <Body style={{ fontSize: 22, lineHeight: 31, color: colors.ink }}>{`${[flat, ...(listed.otherFlats ?? [])].join(', ')}\n${phone.slice(0, 5)} ${phone.slice(5)}\n${t(homeKinds.find((k) => k.kind === kind)!.label)}`}</Body>
       {stopped && <Body>{t('They stopped agreeing to the privacy page on {0}. Ask them whether to take them off the list.', day(stopped.slice(0, 10)))}</Body>}
+      {move && <Body>{t('{0} said they are moving out. Last day: {1}.', name, day(move.lastDay))}</Body>}
       {credit > 0 && <Body>{t('{0} has {1} credit.', flat, formatRupees(credit))}</Body>}
       {canTake && <Body>{t('Only {0} can change their number while they are on the committee.', name)}</Body>}
       {request && <JoinWaiting name={name} by={request.by.id} />}
       {request && <Button kind="other" label={t(sending ? 'Please wait' : 'Take this request back')} onPress={once(() => void send(() => shared.takeBackJoin(id)))} />}
       {request && problem}
       {listed.otherFlats && id !== person.id && <Body>{t('They have more than one flat. Call the Nestly team if they move out.')}</Body>}
-      {id === person.id && <Body>{t('If you move out, another committee member must record it.')}</Body>}
+      {id === person.id && <Body>{t('If you move out, tap Language on the home page, then “I am moving out”. Another committee member confirms it.')}</Body>}
     </Screen>
   );
 }

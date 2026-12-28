@@ -63,6 +63,7 @@ async function fill() {
   await expect('rekha', 'Delivery', 'Amazon', null, 'in');
   await helper('rekha');
   await helperCame();
+  await call('tapan', 'ask_to_move', await flat('A-103'), false, '2027-01-31', 'tapan@okbank');
   await call('farida', 'add_water_time', '06:00', '08:00');
   await waterCame();
   await call('rekha', 'set_emergency_contact', 'Mina', '9833333333');
@@ -1462,4 +1463,70 @@ rule('Fire safety: the committee says what is not needed, everyone in the societ
   await refused(call('rekha', 'add_safety_item', 'Fire certificate', 'The whole society', '2027-06-30'), /not_allowed/);
   await refused(call('farida', 'add_safety_item', 'Bonfire', 'Block A', '2027-06-30'), /check constraint/);
   assert.equal(await count('rekha', 'safety_items'), 2);
+});
+
+rule('Moving out: someone who lives there asks, their home and the committee see it, and anyone at home can take it back', async () => {
+  const a102 = await flat('A-102');
+  for (const who of ['tapan', 'asha', 'other', 'gate', 'stranger']) await refused(call(who, 'ask_to_move', a102, true, '2026-12-20'), /not_allowed/);
+  await refused(call('asha', 'ask_to_move', await flat('A-103'), false, '2026-12-20'), /not_allowed/); // Owns it, and lives elsewhere.
+  for (const day of ['2026-11-30', '2027-09-01']) await refused(call('rekha', 'ask_to_move', a102, true, day), /wrong_day/);
+  await refused(call('rekha', 'ask_to_move', a102, true, '2026-12-20', 'not a upi id'), /check constraint/);
+  const m = await call('rekha', 'ask_to_move', a102, true, '2026-12-20', 'rekha@okbank');
+  await refused(call('bimal', 'ask_to_move', a102, false, '2026-12-25'), /asked_already/);
+  for (const [who, sees] of [['rekha', 1], ['bimal', 1], ['farida', 1], ['tapan', 0], ['asha', 0], ['other', 0], ['gate', 0], ['stranger', 0]]) assert.equal(await count(who, 'move_outs'), sees, who);
+  for (const who of ['tapan', 'farida', 'other']) await refused(call(who, 'cancel_move', m), /no_such_move/);
+  await call('bimal', 'cancel_move', m);
+  assert.equal(await one('select pay_to from public.move_outs'), null);
+  await refused(call('farida', 'close_move', m), /no_such_move/);
+  await call('rekha', 'ask_to_move', a102, false, '2026-12-20'); // Free to ask again.
+});
+
+rule('Moving out: the committee confirms it from the last day on, never for its own flat, and those who came later stay', async () => {
+  const a102 = await flat('A-102');
+  await at('2026-12-10T10:00');
+  const m = await call('rekha', 'ask_to_move', a102, true, '2026-12-20');
+  await refused(call('farida', 'close_move', m), /too_early/);
+  await at('2026-12-15T10:00');
+  const neha = await call('farida', 'add_person', 'Neha', '9877777777', a102, 'tenant', true, false);
+  await at('2026-12-20T09:00');
+  await refused(call('bimal', 'close_move', m), /own_flat/);
+  for (const who of ['rekha', 'tapan', 'other']) await refused(call(who, 'close_move', m), /not_allowed|no_such_move/);
+  const [bimal, rekha] = [await person('bimal'), await person('rekha')];
+  await call('farida', 'close_move', m);
+  await refused(call('farida', 'close_move', m), /no_such_move/);
+  const here = (await root('select person_id from public.residences where flat_id = $1 and ended_on is null', [a102])).map((r) => r.person_id);
+  assert.deepEqual(here, [neha]);
+  assert.equal(await one('select count(*)::int from public.sign_ins where person_id = any ($1)', [[bimal, rekha]]), 0);
+  assert.equal(await one('select count(*)::int from public.committee_members where person_id = $1 and ended_on is null', [bimal]), 0);
+  assert.equal(await count('rekha', 'flats'), 0); // Nothing opens for them now.
+});
+
+rule('Moving out: only one person leaves, a second flat stays theirs, and what they overpaid is held', async () => {
+  const [a102, a103] = [await flat('A-102'), await flat('A-103')];
+  await bill();
+  await call('tapan', 'report_payment', a103, 700000, true, 'T1').then((id) => call('farida', 'check_payment', id, true));
+  const alone = await call('rekha', 'ask_to_move', a102, false, '2026-12-10');
+  await call('farida', 'close_move', alone);
+  assert.deepEqual([await one('select count(*)::int from public.residences where flat_id = $1 and ended_on is null', [a102]), await count('rekha', 'flats')], [1, 0]);
+
+  const tapan = await person('tapan');
+  await call('farida', 'add_home', tapan, a102, 'tenant', true);
+  const m = await call('tapan', 'ask_to_move', a103, true, '2026-12-10', 'tapan@okbank');
+  await call('farida', 'close_move', m);
+  assert.equal(await one('select count(*)::int from public.residences where person_id = $1 and ended_on is null', [tapan]), 1);
+  assert.equal(await count('tapan', 'flats') > 0, true); // Still signs in.
+  assert.equal(await one('select count(*)::int from public.residences where person_id = $1 and flat_id = $2 and ended_on is null', [await person('asha'), a103]), 1); // The owner elsewhere.
+  assert.ok((await one('select sum(amount)::int from public.held_credits where flat_id = $1', [a103])) > 0);
+});
+
+rule('Moving out: ended another way it closes too, and after a year it is erased with its copies', async () => {
+  await call('tapan', 'ask_to_move', await flat('A-103'), false, '2026-12-20', 'tapan@okbank');
+  await call('farida', 'end_person', await person('tapan'));
+  assert.equal(await one('select count(*)::int from public.move_outs where closed_at is null'), 0);
+  await at('2027-11-01T03:00');
+  await erase();
+  assert.ok((await everything()).includes('tapan@okbank'));
+  await at('2028-01-01T03:00');
+  assert.equal((await erase()).move_outs, 1);
+  assert.ok(!(await everything()).includes('tapan@okbank'));
 });

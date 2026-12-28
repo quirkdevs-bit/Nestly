@@ -2,6 +2,14 @@
 
 What people are told, and what must still be true or built before real residents use Nestly. This is a draft for a lawyer, not legal advice.
 
+## The page, version 3 (28 December 2026)
+
+As version 2 below, with one more line for residents and the committee at the end of "What we keep, and why":
+
+- If you tell us that you are moving out: your last day and, if you add it, your UPI ID, so that the society can pay back what it owes you. Your home and the committee see them. They are erased after 1 year.
+
+Everyone is asked to agree again, because a UPI ID is something new that is kept.
+
 ## The page, version 2 (28 December 2026)
 
 As version 1 below, with one more line for residents and the committee under "What we keep, and why", after the one about visitors:
@@ -77,6 +85,7 @@ It opens with: "This is what Nestly keeps about you. Read it, or ask someone to 
 Every night at 3 (`supabase/migrations/20261228090000_erase.sql`), once it is more than a year old:
 
 - **Visits, guest codes, deliveries and cabs that a home expected, and each day a helper came.** The expected ones were added by `20261228140000_who_is_coming.sql`. A helper stays while a flat still has them, and goes a year after the last flat ended it or moved out.
+- **What someone said about moving out**, with the UPI ID, a year after it was confirmed or taken back (`20261229150000_moving_out.sql`).
 - **The phone number of someone who moved out**, a year after they left their last flat: in the record of changes, beside credit still owed to them, and in Supabase's list of numbers that signed in. Their name stays, because it is on bills and receipts. The credit is still owed, so the committee should pay it back within the year.
 - **A guard who left**, with their shifts and secret number.
 - **The proof that they agreed**, for both.

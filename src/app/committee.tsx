@@ -10,6 +10,7 @@ import { Starting } from '@/components/starting';
 import { nextBills } from '@/data/bills';
 import { requestsToAnswer } from '@/data/hall';
 import { unansweredProblems } from '@/data/problems';
+import { movesToConfirm } from '@/data/moving';
 import { joinAsksToAnswer } from '@/data/sample';
 import { applyChecks, summarise } from '@/data/summary';
 import { useLanguage } from '@/i18n/language';
@@ -29,6 +30,7 @@ export default function CommitteeScreen() {
   const requests = requestsToAnswer(extras, person, todayIso()).length;
   const broken = unansweredProblems(extras, person).length;
   const joining = joinAsksToAnswer(setup, person).length;
+  const leaving = movesToConfirm(extras, person, todayIso()).length;
   const next = billing && nextBills(billing.last, todayIso());
   const count = data.paymentsToCheck.length;
 
@@ -70,6 +72,7 @@ export default function CommitteeScreen() {
       <SafetyAlert />
       <View>
         {joining > 0 && <ListRow label={t('New committee members')} note={t('{0} to answer', joining)} onPress={() => router.push('/join')} />}
+        {leaving > 0 && <ListRow label={t('Moving out')} note={t('{0} to confirm', leaving)} onPress={() => router.push('/move-outs')} />}
         <ListRow label={t('Not fully paid')} note={t('{0} flats, {1}', flats - paid, formatRupees(owed))} onPress={() => router.push('/dues')} />
         {access.sharedWork && <ListRow label={t('Broken things')} note={broken ? t('{0} to answer', broken) : undefined} onPress={() => router.push('/problems-all')} />}
         {extras.hall.on && <ListRow label={t('Community hall')} note={requests ? t('{0} to answer', requests) : undefined} onPress={() => router.push('/hall')} />}

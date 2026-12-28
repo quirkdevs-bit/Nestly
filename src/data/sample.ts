@@ -177,7 +177,7 @@ export const getGate = (id: string, { guards } = newSetup()): Gate | null => {
 export const getGuards = (person: Person, setup: Setup): ListedPerson[] =>
   !person.committee ? [] : person.society === 'running' ? setup.guards.map(({ id, name }) => ({ id, name, role: 'guard', flat: null, phone: null, kind: null })) : setup.people.filter((p) => p.role === 'guard');
 
-export function getHome(person: Person, setup: Setup): HomeData {
+export function getHome(person: Person, setup: Setup): Omit<HomeData, 'credit'> {
   if (person.society === 'new') {
     return { secretaryName: firstOnCommittee(listedNow(setup)), phones: null, upi: null, missing: missingAmount(setup, person), due: dueFor(setup, person.flat), visitor: null };
   }

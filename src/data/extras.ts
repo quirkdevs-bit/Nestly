@@ -4,7 +4,7 @@ import sampleBill from '../../assets/sample-bill.png';
 import type { Expense, Extras, Person } from './types';
 import { noWater, sampleWater } from './water';
 
-const none = { hall: { on: false, charge: 0, bookings: [] }, safety: [], fireNotNeeded: [], water: noWater, problems: [], notices: [], expenses: [], credits: [], books: { opening: null, statements: [] }, tenantsSeeAccounts: false };
+const none = { hall: { on: false, charge: 0, bookings: [] }, safety: [], fireNotNeeded: [], water: noWater, moves: [], problems: [], notices: [], expenses: [], credits: [], books: { opening: null, statements: [] }, tenantsSeeAccounts: false };
 
 const spent: [Expense['kind'], number, string][] = [
   ['Security guards', 180000, '2026-11-05'],

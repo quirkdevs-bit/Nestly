@@ -14,7 +14,7 @@ const day = (at: string) => localIso(Date.parse(at)).slice(0, 10);
 
 export async function loadPeople(names: Names): Promise<People> {
   const [homes, members, phones, asks, flats, guards, shifts, held] = await Promise.all([
-    need(server!.from('residences').select('person_id, kind, first_day, flats(name)').is('ended_on', null).order('lives_here', { ascending: false })) as unknown as Promise<{ person_id: string; kind: HomeKind; first_day: string; flats: { name: string } }[]>,
+    need(server!.from('residences').select('person_id, kind, first_day, lives_here, flats(name)').is('ended_on', null).order('lives_here', { ascending: false })) as unknown as Promise<{ person_id: string; kind: HomeKind; first_day: string; lives_here: boolean; flats: { name: string } }[]>,
     need(server!.from('committee_members').select('person_id').is('ended_on', null)),
     need(server!.from('sign_ins').select('person_id, phone').not('person_id', 'is', null)),
     need(server!.from('committee_asks').select('id, person_id, asked_by, asked_at').eq('state', 'waiting').order('asked_at')),
@@ -24,13 +24,17 @@ export async function loadPeople(names: Names): Promise<People> {
     loadHeld(names),
   ]);
   const listed: ListedPerson[] = [];
-  for (const { person_id: id, kind, first_day, flats: flat } of homes) {
+  for (const { person_id: id, kind, first_day, lives_here, flats: flat } of homes) {
     const known = listed.find((p) => p.id === id);
     // The first is the one they live in.
     if (known) known.otherFlats = [...(known.otherFlats ?? []), flat.name];
     else {
       const phone = phones.find((p) => p.person_id === id)?.phone.slice(2) ?? null;
       listed.push({ id, name: names[id] ?? '', role: members.some((m) => m.person_id === id) ? 'committee' : 'resident', flat: flat.name, phone, kind, since: first_day });
+    }
+    if (lives_here === false) {
+      const who = listed.find((p) => p.id === id)!;
+      who.elsewhere = [...(who.elsewhere ?? []), flat.name];
     }
   }
   return {
@@ -90,10 +94,15 @@ export async function changePhone(id: string, phone: string): ReturnType<SharedW
 }
 
 /** Says how much must be paid back to those who left. The server works it out, as it knows who paid what. */
-export async function moveOut({ held }: People, id: string): ReturnType<SharedWork['moveOut']> {
+export async function moveOut(people: People, id: string): ReturnType<SharedWork['moveOut']> {
   const { error } = await server!.rpc('end_person', { p_person: id });
   // Gone already is as good, also when the first answer was lost.
   if (error && error.message !== 'no_such_person') return 'away';
+  return heldSince(people);
+}
+
+/** What the society owes to those who have left since this list was read. */
+export async function heldSince({ held }: People) {
   try {
     const now = await loadHeld({});
     return { held: now.filter((h) => !held.some((before) => before.id === h.id)).reduce((sum, h) => sum + h.amount, 0) };

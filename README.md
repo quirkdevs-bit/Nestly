@@ -55,7 +55,8 @@ The message code is always 123456.
 - **Moving in:** as 9800000002 open Committee work, People, Add a person. Put them in A-301, which owes ₹5,000, with any 10-digit number not used here. Sign in with that number to see what a new resident sees.
 - **Joining the committee:** as 9800000002 open Committee work, People, Dev, and choose Put on the committee. Sign out, sign in as 9800000200 (Mr Das) and answer under New committee members. Dev's number is 9800000202.
 - **A new phone number:** as 9800000002 open Committee work, People, Meera, and choose Change phone number. The old number, 9800000205, then stops working. For Mr Das, who is on the committee, that person has to leave the committee first.
-- **Moving out:** as 9800000002 open Committee work, People, and move out Omar (A-102), who has ₹1,000 credit. It then waits under Money to pay back. Omar's number, 9800000201, can no longer sign in.
+- **I am moving out:** as 9800000202 (Dev, B-104, ₹500 credit) tap Language, then I am moving out. Choose everyone at home and today. Then confirm it as 9800000002, under Moving out in the Committee view, and see where to pay him back. 9800000202 and 9800000203 can no longer sign in.
+- **Moving out, recorded by the committee:** as 9800000002 open Committee work, People, and move out Omar (A-102), who has ₹1,000 credit. It then waits under Money to pay back. Omar's number, 9800000201, can no longer sign in.
 - **Society accounts:** add an expense as 9800000002 under Committee work, then open its bill as 9800000001. The Expense report there can be sent as a PDF from a phone, or printed from a browser.
 - **Monthly statement:** as 9800000002 open Committee work, then Monthly statements, and publish November. 9800000001 then sees it under Society accounts.
 - **Signing out keeps** the hall, safety, water, broken things, notices, expenses, statements, people who moved out and Palm Court data. Closing or reloading the app clears it.
@@ -109,8 +110,8 @@ Hindi letters need their own fonts, so screens take `Text` from `src/components/
 |---|---|
 | `src/app` | Screens, one file each. `_layout.tsx` decides which sign-in can open which |
 | `src/session.tsx` | Who is signed in, and what each role can open |
-| `src/data/hall.ts`, `safety.ts`, `problems.ts`, `notices.ts`, `expenses.ts`, `statements.ts`, `water.ts` | Rules for hall bookings, safety dates, broken things, notices, expenses, statements and water |
-| `src/data/extras.ts` | The made-up data for those seven |
+| `src/data/hall.ts`, `safety.ts`, `problems.ts`, `notices.ts`, `expenses.ts`, `statements.ts`, `water.ts`, `moving.ts` | Rules for hall bookings, safety dates, broken things, notices, expenses, statements, water and moving out |
+| `src/data/extras.ts` | The made-up data for those |
 | `src/data/sample.ts` | The made-up data. Supabase replaces it |
 | `src/components` | Shared buttons, lists and drawings |
 | `src/i18n` | Languages |

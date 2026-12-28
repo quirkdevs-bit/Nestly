@@ -20,7 +20,7 @@ export type Role = 'resident' | 'committee' | 'guard';
 export type HomeKind = 'owner' | 'tenant' | 'family';
 
 /** Someone on a new society's list. Guards share the gate phone, so they have no flat and no number of their own. */
-export type ListedPerson = { id: string; name: string; role: Role; flat: string | null; phone: string | null; kind: HomeKind | null; since?: string; /** More flats of theirs, besides the one they live in. */ otherFlats?: string[]; /** A guard whose shift is running. */ onDuty?: boolean };
+export type ListedPerson = { id: string; name: string; role: Role; flat: string | null; phone: string | null; kind: HomeKind | null; since?: string; /** More flats of theirs, besides the one they live in. */ otherFlats?: string[]; /** Those of their flats where they don't live. */ elsewhere?: string[]; /** A guard whose shift is running. */ onDuty?: boolean };
 
 /** How far a new society has come, from being handed over to being ready for its first bills. */
 export type Setup = {
@@ -101,6 +101,8 @@ export type HomeData = {
   /** `earlier` is the part of the amount that is not from the newest bill: older months, and dues from before Nestly. */
   due: { month: string; amount: number; earlier: number; by: string } | null;
   visitor: Visitor | null;
+  /** Paid beyond what the flat owes. */
+  credit: number;
 };
 
 /** What the resident told us about this month's payment. `opened`: the payment app was opened and they have not said what happened. */
@@ -165,6 +167,11 @@ export type SharedWork = {
   removeGuard: (id: string) => Promise<boolean>;
   /** They can't open Nestly any more. `held` is what the society must now pay back to them. */
   moveOut: (id: string) => Promise<{ held: number } | 'away'>;
+  /** For their own home. 'taken' when someone at home has already said so. */
+  askToMove: (move: Pick<MoveOut, 'whole' | 'lastDay' | 'payTo'>) => Promise<'saved' | 'taken' | 'away'>;
+  cancelMove: (id: string) => Promise<boolean>;
+  /** Everyone it is about can't open Nestly any more. 'taken' when it was cancelled or confirmed meanwhile. */
+  closeMove: (id: string) => Promise<{ held: number } | 'taken' | 'away'>;
   /** They sign in with it from now on. 'taken' when they have joined the committee or left meanwhile. */
   changePhone: (id: string, phone: string) => Promise<'saved' | 'phone' | 'taken' | 'away'>;
   /** Asks for a second member's yes. */
@@ -435,6 +442,22 @@ export type WaterSupply = { id: string; came: number; stopped: number | null };
 /** `supplies`: the last 30 days, newest first. `since`: the first time anything was written down. */
 export type Water = { times: WaterTime[]; supplies: WaterSupply[]; since: number | null };
 
+/** Someone is leaving a flat. `closedOn`: when the committee confirmed it. */
+export type MoveOut = {
+  id: string;
+  flat: string;
+  /** Who said so. */
+  person: string;
+  name: string;
+  /** Everyone at home leaves, not only them. */
+  whole: boolean;
+  lastDay: string;
+  /** A UPI ID, for money the society owes them. */
+  payTo: string | null;
+  askedAt: string;
+  closedOn: string | null;
+};
+
 /** What a society has besides money and the gate. Optional features are off until the committee turns them on. */
 export type Extras = {
   hall: { on: boolean; charge: number; bookings: HallBooking[] };
@@ -442,6 +465,8 @@ export type Extras = {
   /** Parts of fire safety that the committee says this building does not need. */
   fireNotNeeded: SafetyItem['kind'][];
   water: Water;
+  /** A resident only has their own home's. */
+  moves: MoveOut[];
   problems: Problem[];
   notices: Notice[];
   expenses: Expense[];

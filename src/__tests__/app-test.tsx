@@ -1867,7 +1867,7 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   const look = () => read(screen.toJSON());
   // Names, flats, and the language question, which is always asked in all four languages.
   const society = newSetup().people.map((p) => p.name).join('|');
-  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|All blocks|Meter room|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Jatin|Bipul|Green View|Mina|Supabase|Google|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
+  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|All blocks|Meter room|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Dev|Mitali|dev@okbank|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Jatin|Bipul|Green View|Mina|Supabase|Google|Nestly|Mr Das|WhatsApp|UPI ID|UPI|\\bPIN\\b|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
   const t = await signIn('9800000001', language);
   look();
   await tap(t('See who it is'));
@@ -2348,6 +2348,49 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   }
   await tap(t('Yes, book it'));
   look();
+  await switchTo('9800000202');
+  for (const path of ['/me', '/moving-who', '/moving-day?who=me', '/moving-day?who=all']) {
+    await visit(path);
+    look();
+  }
+  await pass(1);
+  await tap(t('Another day'));
+  await type('01012020');
+  await tap(t('Next'));
+  look();
+  await visit('/moving-pay?who=all&on=2026-12-23');
+  await tap(t('Next'));
+  look();
+  await fireEvent.changeText(screen.getByLabelText(t('Your UPI ID')), 'dev@okbank');
+  await pass(1);
+  await tap(t('Next'));
+  look();
+  await pass(1);
+  await tap(t('Tell the committee'));
+  look();
+  await pass(5);
+  await tap(t('We are not moving out'));
+  look();
+  await visit('/home');
+  look();
+  await switchTo('9800000002');
+  for (const path of ['/committee', '/work', '/move-outs', '/resident?id=p6', '/resident?id=p2', '/move-out?id=m1']) {
+    await visit(path);
+    look();
+  }
+  await switchTo('9800000005');
+  await visit('/moving-pay?who=me&on=2026-12-23');
+  await pass(1);
+  await tap(t('Go on without it'));
+  look();
+  await pass(1);
+  await tap(t('Tell the committee'));
+  look();
+  await switchTo('9800000002');
+  await visit('/move-out?id=m2');
+  look();
+  await tap(t('Yes, they have moved out'));
+  look();
   for (const path of ['/water', '/water-times', '/water-time', '/water-time?part=In the evening', '/water-time?from=06:00', '/safety', '/fire', '/fire-part?kind=Fire certificate', '/fire-part?kind=Fire extinguisher', '/safety-item?id=f5', '/safety-place?kind=Fire certificate', '/safety-date?kind=Fire certificate&place=The whole society', '/fire-part?kind=Fire drill', '/fire-part?kind=Stairs and exits', '/safety-fire', '/safety-kind', '/safety-place?kind=Lift', '/safety-date?kind=Lift&place=Basement']) {
     await visit(path);
     look();
@@ -2614,3 +2657,113 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   expect(seen.length).toBeGreaterThan(80);
   expect(seen.filter((s) => /[A-Za-z]/.test(s.replace(names, '')))).toEqual([]);
 }, 30_000); // It opens every screen, which can take longer than the usual 5 seconds.
+
+test('moving out: a whole home says so, can take it back, and leaves only when the committee confirms it', async () => {
+  await signIn('9800000202');
+  await visit('/me');
+  await tap('I am moving out');
+  await tap('Everyone at home');
+  await tap('Another day');
+  await pass(1);
+  await type('01072027');
+  await tap('Next');
+  expect(screen.getByText('Write a day from today to six months from now.')).toBeTruthy();
+  await tap('Clear');
+  await type('25122026');
+  await pass(1);
+  await tap('Next');
+  await fireEvent.changeText(screen.getByLabelText('Your UPI ID'), 'not a upi id');
+  await tap('Next');
+  expect(screen.getByText('This UPI ID does not look right.')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Your UPI ID'), 'dev@okbank');
+  await pass(1);
+  await tap('Next');
+  expect(screen.getByText(/Everyone in B-104 is moving out Last day: 25 December 2026 Your UPI ID: dev@okbank/)).toBeTruthy();
+  expect(screen.getByText('You have paid ₹500 too much. The society pays it back after you leave.')).toBeTruthy();
+  await pass(1);
+  await tap('Tell the committee');
+  expect(screen).toHavePathname('/moving');
+  await leave();
+
+  // The other one at home sees it too, and takes it back. Then only she leaves.
+  await enter('9800000203');
+  await visit('/moving-who');
+  expect(screen).toHavePathname('/moving');
+  await tap('We are not moving out');
+  await pass(1);
+  await tap('Yes, take it back');
+  expect(screen).toHavePathname('/home');
+  expect(screen.queryByText('Moving out')).toBeNull();
+  await visit('/moving-who');
+  await tap('Only me');
+  await tap('Today');
+  await tap('Go on without it');
+  expect(screen.getByText(/If someone stays who lived here then/)).toBeTruthy();
+  await pass(1);
+  await tap('Tell the committee');
+  await leave();
+
+  await enter('9800000002');
+  await visit('/move-outs');
+  await fireEvent.press(screen.getByText('Mitali, B-104'));
+  expect(screen.getByText('Has Mitali moved out of B-104?')).toBeTruthy();
+  await tap('Yes, they have moved out');
+  expect(screen.getByText('They can no longer open Nestly.')).toBeTruthy(); // Dev stays, and so does the credit.
+  await pass(1);
+  await tap('Done');
+  await leave();
+  await enter('9800000202'); // Dev still signs in.
+  expect(screen).toHavePathname('/home');
+  await visit('/moving-pay?who=all&on=2026-12-25');
+  await fireEvent.changeText(screen.getByLabelText('Your UPI ID'), 'dev@okbank');
+  await tap('Next');
+  await pass(1);
+  await tap('Tell the committee');
+  await leave();
+
+  await enter('9800000002');
+  await visit('/work');
+  expect(screen.getByText('1 later')).toBeTruthy();
+  await visit('/move-out?id=m2');
+  expect(screen.getByText(/^You can confirm it from that day on/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Yes, they have moved out' })).toBeNull();
+  await pass(2 * 24 * 60 * 60);
+  await visit('/move-outs');
+  await fireEvent.press(screen.getByText('Everyone in B-104'));
+  await tap('Yes, they have moved out');
+  expect(screen.getByText('Everyone has moved out of B-104')).toBeTruthy();
+  await pass(1);
+  await tap('See what to pay back');
+  await fireEvent.press(screen.getByText('Dev, B-104'));
+  expect(screen.getByText('Dev wrote this UPI ID: dev@okbank')).toBeTruthy();
+  await leave();
+  await tap('English');
+  await type('9800000202');
+  await tap('Send me a code');
+  expect(screen.getByText(/not on the society’s list/)).toBeTruthy();
+});
+
+test('moving out: a committee member’s own request needs someone from another flat', async () => {
+  await signIn('9800000002');
+  await visit('/moving-who');
+  await tap('Everyone at home');
+  await tap('Today');
+  await tap('Go on without it');
+  expect(screen.getByText('₹5,000 due')).toBeTruthy();
+  await pass(1);
+  await tap('Tell the committee');
+  await visit('/move-out?id=m1');
+  expect(screen.getByText('Someone from another flat must confirm this.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Yes, they have moved out' })).toBeNull();
+  await leave();
+  await enter('9800000200');
+  await visit('/move-out?id=m1');
+  await tap('Yes, they have moved out');
+  expect(screen.getByText('Everyone has moved out of B-203')).toBeTruthy();
+  await leave();
+  await enter('9800000001');
+  for (const path of ['/move-outs', '/move-out?id=m1']) {
+    await visit(path);
+    expect(screen).toHavePathname('/home');
+  }
+});

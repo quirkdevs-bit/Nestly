@@ -10,6 +10,7 @@ import { saveContact } from '@/data/online-emergency';
 import { loadArrivals } from '@/data/online-arrivals';
 import { addHelper, endHelper, loadHelperDays, setHelperTell } from '@/data/online-helpers';
 import { addExpense, addSafety, answerHall, answerProblem, askForHall, cancelExpense, cancelHall, photoLink, publishStatement, readNotices, removeSafety, renewSafety, reporterPhone, seeProblem, sendBills, sendNotice, sendReport, setFireNeeded, setHall, setMonthlyAmount, setTenantsSeeAccounts, takeDownNotice, writeOpening } from '@/data/online-shared';
+import { askToMove, cancelMove, closeMove } from '@/data/online-moving';
 import { addWaterTime, removeWaterTime } from '@/data/online-water';
 import { agree, stopAgreeing } from '@/data/online-privacy';
 import * as onlineSetup from '@/data/online-setup';
@@ -147,7 +148,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<SessionValue>(() => {
     const gate = account?.gate ?? null;
     const making = account?.setup;
-    const session = { person: account?.person ?? null, gate, guard: gate?.guards.find((g) => g.id === gateWork.guardId) ?? null, setup: account?.people ? { ...empty.setup, people: [...account.people.listed, ...account.people.guards], joinAsks: account.people.asks, ...making?.state, lastChange: listChange && { name: listChange.name, kind: listChange.kind, before: listChange.undo && [] } } : empty.setup, extras: account?.person ? { ...empty.extras, notices: account.notices, problems: account.problems, hall: account.hall, safety: account.safety, fireNotNeeded: account.fireNotNeeded, water: account.water, tenantsSeeAccounts: account.tenantsSeeAccounts, expenses: account.accounts?.expenses ?? [], credits: account.people?.held ?? account.accounts?.credits ?? [], books: account.accounts?.books ?? empty.extras.books } : empty.extras };
+    const session = { person: account?.person ?? null, gate, guard: gate?.guards.find((g) => g.id === gateWork.guardId) ?? null, setup: account?.people ? { ...empty.setup, people: [...account.people.listed, ...account.people.guards], joinAsks: account.people.asks, ...making?.state, lastChange: listChange && { name: listChange.name, kind: listChange.kind, before: listChange.undo && [] } } : empty.setup, extras: account?.person ? { ...empty.extras, notices: account.notices, problems: account.problems, hall: account.hall, safety: account.safety, fireNotNeeded: account.fireNotNeeded, water: account.water, moves: account.moves, tenantsSeeAccounts: account.tenantsSeeAccounts, expenses: account.accounts?.expenses ?? [], credits: account.people?.held ?? account.accounts?.credits ?? [], books: account.accounts?.books ?? empty.extras.books } : empty.extras };
     const consents = account?.consents ?? [];
     const me = session.person?.id ?? session.guard?.id;
     const checking = account?.payment;
@@ -293,6 +294,9 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
         setGuardPin: async (id, pin) => then(await onlineSetup.setPin(id, pin)),
         removeGuard: async (id) => then(await onlineSetup.endGuard(id)),
         moveOut: async (id) => (account?.people ? then(await moveOut(account.people, id)) : 'away'),
+        askToMove: async (move) => (account?.flatId ? then(await askToMove(account.flatId, move)) : 'away'),
+        cancelMove: async (id) => then(await cancelMove(id)),
+        closeMove: async (id) => (account?.people ? then(await closeMove(account.people, id)) : 'away'),
         changePhone: async (id, phone) => {
           const saved = await changePhone(id, phone);
           // Their own: this sign-in has ended, and the screen says so before it closes.

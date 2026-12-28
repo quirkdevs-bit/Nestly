@@ -7,6 +7,7 @@ import { nextBills } from '@/data/bills';
 import { requestsToAnswer } from '@/data/hall';
 import { unansweredProblems } from '@/data/problems';
 import { fireStanding, safetyAlerts } from '@/data/safety';
+import { movesToConfirm, openMoves } from '@/data/moving';
 import { getGuards, getPeople, joinAsksToAnswer } from '@/data/sample';
 import { isReady } from '@/data/statements';
 import { goBack } from '@/go-back';
@@ -25,6 +26,8 @@ export default function WorkScreen() {
   const requests = requestsToAnswer(extras, person, today).length;
   const broken = unansweredProblems(extras, person).length;
   const joining = joinAsksToAnswer(setup, person).length;
+  const moves = openMoves(extras, person);
+  const leaving = movesToConfirm(extras, person, today).length;
   const held = heldCredits(extras, person);
   const toPay = held.filter((c) => !c.paidBack).length;
   const note = (people: { id: string }[]) => {
@@ -47,6 +50,7 @@ export default function WorkScreen() {
         <ListRow label={t('Notices')} onPress={() => router.push('/notices')} />
         {extras.hall.on && <ListRow label={t('Community hall')} note={requests ? t('{0} to answer', requests) : undefined} onPress={() => router.push('/hall')} />}
         {joining > 0 && <ListRow label={t('New committee members')} note={t('{0} to answer', joining)} onPress={() => router.push('/join')} />}
+        {moves.length > 0 && <ListRow label={t('Moving out')} note={leaving ? t('{0} to confirm', leaving) : t('{0} later', moves.length)} onPress={() => router.push('/move-outs')} />}
         <ListRow label={t('People')} note={note(getPeople(person, setup))} onPress={() => router.push('/residents')} />
         <ListRow label={t('Guards')} note={note(getGuards(person, setup))} onPress={() => router.push('/guards')} />
         <ListRow label={t('Visitors each day')} onPress={() => router.push('/visitor-days')} />

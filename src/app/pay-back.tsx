@@ -5,6 +5,7 @@ import { DayEntry } from '@/components/day-entry';
 import { useMessage } from '@/components/message';
 import { BackButton, Body, Button, Footer, Heading, Screen } from '@/components/ui';
 import { canBePaidBackOn, heldCredits } from '@/data/credits';
+import { sendTo } from '@/data/moving';
 import { goBack } from '@/go-back';
 import { useLanguage } from '@/i18n/language';
 import { formatRupees, todayIso } from '@/i18n/translate';
@@ -46,6 +47,7 @@ export default function PayBackScreen() {
     );
   }
   const own = flat === person.flat;
+  const upi = sendTo(extras, flat, heldOn!);
   return (
     <Screen
       footer={
@@ -68,7 +70,10 @@ export default function PayBackScreen() {
       ) : own ? (
         <Body>{t('Someone from another flat must record this.')}</Body>
       ) : (
-        <Body>{t('Call them and ask where to send it. Pay from the society’s bank account, then come back here.')}</Body>
+        <>
+          {upi && <Body style={{ color: colors.ink, fontFamily: fonts.strong }}>{t('{0} wrote this UPI ID: {1}', upi.name, upi.payTo!)}</Body>}
+          <Body>{upi ? t('Check that your payment app shows their name before you pay. Pay from the society’s bank account, then come back here.') : t('Call them and ask where to send it. Pay from the society’s bank account, then come back here.')}</Body>
+        </>
       )}
     </Screen>
   );

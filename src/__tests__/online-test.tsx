@@ -103,6 +103,22 @@ jest.mock('@/server', () => {
           row.cancelled_at = at;
         }
         const { water_times: times, water_supplies: supplies } = state.tables;
+        const moves = state.tables.move_outs;
+        const moving = moves?.find((m) => m.id === a.p_id && !m.closed_at && !m.cancelled_at);
+        if (name === 'ask_to_move') {
+          if (moves.some((m) => !m.closed_at && !m.cancelled_at)) return { data: null, error: { message: 'asked_already' } };
+          moves.push({ id: `v${moves.length}`, person_id: state.tables.sign_ins.find((s) => s.phone === state.phone)?.person_id, whole_home: a.p_whole_home, last_day: a.p_last_day, pay_to: a.p_pay_to, asked_at: at, cancelled_at: null, closed_at: null, flats: { name: 'B-402' } });
+        }
+        if (name === 'cancel_move' || name === 'close_move') {
+          if (!moving) return { data: null, error: { message: 'no_such_move' } };
+          moving[name === 'cancel_move' ? 'cancelled_at' : 'closed_at'] = at;
+        }
+        if (name === 'close_move') {
+          const { residences, sign_ins, held_credits } = state.tables;
+          residences.splice(residences.findIndex((x) => x.person_id === moving!.person_id), 1);
+          sign_ins.splice(sign_ins.findIndex((x) => x.person_id === moving!.person_id), 1);
+          held_credits.push({ id: 'h1', amount: 50000, held_at: at, phone: '919800000001', paid_back_on: null, paid_back_by: null, flats: { name: 'B-402' }, payments: { reported_by: moving!.person_id, reported_at: '2026-12-01T06:00:00+00:00' } });
+        }
         if (name === 'add_water_time') {
           if (times.some((w) => !w.removed_at && String(w.from_time) < `${a.p_to}:00` && String(w.to_time) > `${a.p_from}:00`)) return { data: null, error: { message: 'overlaps' } };
           times.push({ id: `w${times.length}`, from_time: `${a.p_from}:00`, to_time: `${a.p_to}:00` });
@@ -402,6 +418,7 @@ beforeEach(() => {
       upi_changes: [],
       earlier_dues: [],
       safety_items: [],
+      move_outs: [],
       water_times: [],
       water_supplies: [],
       society_settings: [{ monthly_amount: 400000, hall_on: false, hall_charge: 0 }],
@@ -1906,6 +1923,58 @@ describe('people', () => {
     await tap('Yes, they should join');
     expect(screen.getByText('Omar is on the committee')).toBeTruthy();
     expect(state.tables.committee_members.filter((m) => m.person_id === 'x3')).toHaveLength(1);
+  });
+
+  test('moving out: the home says so once, and the committee confirms it and sees where to pay', async () => {
+    await signIn('9800000001');
+    await go('/moving-who');
+    await tap('Everyone at home');
+    await tap('Today');
+    await fireEvent.changeText(screen.getByLabelText('Your UPI ID'), 'sarah@okbank');
+    await tap('Next');
+    await later();
+    state.down = true;
+    await tap('Tell the committee');
+    expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+    state.down = false;
+    state.lost = 'ask_to_move'; // It arrives, but the answer does not.
+    await later();
+    await tap('Tell the committee');
+    await later();
+    if (screen.queryByRole('button', { name: 'Tell the committee' })) await tap('Tell the committee');
+    expect(screen).toHavePathname('/moving');
+    expect(state.tables.move_outs).toHaveLength(1);
+    expect(made('ask_to_move').at(-1)).toMatchObject({ p_flat: 'f1', p_whole_home: true, p_pay_to: 'sarah@okbank' });
+    expect(screen.getByText('Money the society owes you goes to sarah@okbank.')).toBeTruthy();
+    await go('/me');
+    await tap('Sign out');
+
+    await signIn('9800000002');
+    await go('/move-outs');
+    await tap(/^Everyone in B-402/);
+    expect(screen.getByText(/^Sarah Last day/)).toBeTruthy();
+    state.down = true;
+    await tap('Yes, they have moved out');
+    expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+    state.down = false;
+    await later();
+    await tap('Yes, they have moved out');
+    expect(screen.getByText('Everyone has moved out of B-402')).toBeTruthy();
+    expect(screen.getByText(/^₹500 must be paid back/)).toBeTruthy();
+    await later();
+    await tap('See what to pay back');
+    await tap(/^Sarah, B-402/);
+    expect(screen.getByText('Sarah wrote this UPI ID: sarah@okbank')).toBeTruthy();
+  });
+
+  test('moving out: a request that was taken back meanwhile is not confirmed', async () => {
+    state.tables.move_outs = [{ id: 'v0', person_id: 'x1', whole_home: false, last_day: '2026-01-01', pay_to: null, asked_at: '2025-12-30T05:00:00+00:00', cancelled_at: null, closed_at: null, flats: { name: 'B-402' } }];
+    await signIn('9800000002');
+    await go('/move-out?id=v0');
+    state.tables.move_outs[0].cancelled_at = new Date().toISOString();
+    await tap('Yes, they have moved out');
+    expect(screen).toHavePathname('/work');
+    expect(state.tables.residences.some((r) => r.person_id === 'x1')).toBe(true);
   });
 
   test('someone with two flats is not moved out by mistake', async () => {

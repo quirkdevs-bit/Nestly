@@ -7,6 +7,7 @@ import { HomeScene } from '@/components/scenes';
 import { ownStates, stepPhrases } from '@/components/problem-row';
 import { Body, Heading, LanguageButton, ListRow, NowCard, Screen } from '@/components/ui';
 import { comingBookings, isOwnBooking } from '@/data/hall';
+import { ownMove } from '@/data/moving';
 import { startOf, unreadNotices } from '@/data/notices';
 import { ownProblems, problemTitles, stateOf } from '@/data/problems';
 import { expectedName, expectedToday, whoAndWhy } from '@/data/visits';
@@ -29,6 +30,7 @@ export default function HomeScreen() {
   const expected = [...guests.filter((g) => isToday(g.madeAt)).map((g) => g.name), ...expectedToday(others).map((e) => expectedName(t, e))];
   const cameToday = helpers.filter((h) => h.cameToday);
   const hall = comingBookings(extras, todayIso()).find((b) => isOwnBooking(person, b) && b.state !== 'cancelled');
+  const move = ownMove(extras, person);
   const problems = ownProblems(extras, person);
   const news = problems.find((p) => !p.seen);
   const latest = news ?? problems.find((p) => stateOf(p) !== 'fixed');
@@ -85,6 +87,7 @@ export default function HomeScreen() {
         <Tile icon="bill" label={t('Maintenance')} note={maintenance()} onPress={pay} />
       </Tiles>
       <View>
+        {move && <ListRow icon="leave" label={t('Moving out')} note={t('Last day: {0}', day(move.lastDay))} onPress={() => router.push('/moving')} />}
         {!!parcels.length && <ListRow icon="parcel" label={t('Parcels at the gate')} note={parcels.map((p) => p.name).join(', ')} onPress={() => router.push('/parcels')} />}
         {access.shared && <ListRow icon="notice" label={t('Notices')} note={unread && !noticeFirst ? startOf(unread) : undefined} onPress={() => router.push('/notices')} />}
         {access.shared && usesWater(extras.water) && <ListRow icon="water" label={t('Water')} note={waterNote(t, clock, extras.water)} onPress={() => router.push('/water')} />}

@@ -3,7 +3,7 @@ import { localIso, type Phrase } from '@/i18n/translate';
 import type { Consent } from './types';
 
 /** Raise this whenever what the page says changes in meaning. Everyone is then asked again. The text of each version is kept in docs/04-privacy.md. */
-export const PRIVACY_VERSION = 2;
+export const PRIVACY_VERSION = 3;
 
 type Part = { title: Phrase; lines: Phrase[] };
 
@@ -25,6 +25,7 @@ export const privacyPage: Record<'resident' | 'guard', Part[]> = {
         'Which company a delivery is from, and the last 4 digits of a cab’s number, so that you know what has come.',
         'What you report as broken, with its photo, and your hall bookings, so that the committee can answer.',
         'If you choose to add them: a family member to call in an emergency, and alerts on this phone.',
+        'If you tell us that you are moving out: your last day and, if you add it, your UPI ID, so that the society can pay back what it owes you. Your home and the committee see them. They are erased after 1 year.',
       ],
     },
     {

@@ -6,7 +6,7 @@ import { newAnswered, sampleArrivals, type Answered } from '@/data/arrivals';
 import { acceptMissing, checkedPayments, checkPayment, correctPayment, ownPaymentState, reportPayment } from '@/data/payments';
 import { addGuard, addPerson, answerUpi, checkOldDue, earlierDues, FIRST_PERSON, lastBilled, NEW_SOCIETY, newFlats, newSetup, openSociety, readyForBills, removeGuard, removePerson, sendBills, setGuardPin, setKind, setMonthlyAmount, setRole, undoOldDue, undoPeople, writeUpi } from '@/data/setup';
 import type { Alerts, Arrival, Billing, CheckResult, Checks, CheckSaved, CommitteeData, Consent, EmergencyContact, EmergencyNumbers, Expected, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, Helper, HelperDay, HomeData, HomeKind, OtherMoney, Parcel, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
-import { creditToHold, holdCredit, payBack, undoPayBack } from '@/data/credits';
+import { creditOf, creditToHold, holdCredit, payBack, undoPayBack } from '@/data/credits';
 import { addExpense, cancelExpense, canSeeAccounts, setTenantsSeeAccounts } from '@/data/expenses';
 import { newExtras } from '@/data/extras';
 import { addHelper, daysOf, endHelper, helperCame, helperLeft, helpArrivals, helpersAtGate, helpersOf, newHelp, setHelperTell, undoCame } from '@/data/helpers';
@@ -18,6 +18,7 @@ import { markNoticesRead, sendNotice, takeDownNotice } from '@/data/notices';
 import { agreement, newConsent, pageChanged, readConsents, stopConsents, stoppedAgreeing } from '@/data/privacy';
 import { answerProblem, markSeen, reportProblem, undoAnswer } from '@/data/problems';
 import { addSafetyItem, removeSafetyItem, renewSafetyItem, setFireNeeded } from '@/data/safety';
+import { askToMove, cancelMove, canConfirm, closeMoves, leavers } from '@/data/moving';
 import { addWaterTime, removeWaterTime, undoWaterCame, waterCame, waterStopped } from '@/data/water';
 import { localIso, todayIso, type Language } from '@/i18n/translate';
 import { load, save } from '@/storage';
@@ -265,7 +266,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (found) change(found);
         return found ? 'in' : 'wrong';
       },
-      home: person && { ...getHome(person, setup), ...(visitorAnswer && { visitor: null }) },
+      home: person && { ...getHome(person, setup), credit: creditOf(societies[society], person.flat), ...(visitorAnswer && { visitor: null }) },
       societyName: society === 'new' ? NEW_SOCIETY : 'Green View',
       billing: person?.committee && person.society === 'new' && (readyForBills(setup) || setup.bills.length) ? { monthlyAmount: setup.monthlyAmount, flats: newFlats.length, last: lastBilled(setup), earlier: setup.bills.length ? 0 : earlierDues(setup) } : null,
       moneyIn,
@@ -596,8 +597,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const staying = everyone.filter((p) => p.id !== id);
           const flat = everyone.find((p) => p.id === id)!.flat!;
           setSetup((s) => ({ ...s, movedOut: [...s.movedOut, id] }));
-          setExtras((e) => holdCredit(e, staying, flat, todayIso()));
+          setExtras((e) => closeMoves(holdCredit(e, staying, flat, todayIso()), todayIso(), (m) => m.person === id));
           return { held: creditToHold(societies[society], staying, flat) };
+        },
+        askToMove: async (move) => {
+          as((e, p) => askToMove(e, p, move));
+          return 'saved';
+        },
+        cancelMove: async () => {
+          as((e, p) => cancelMove(e, p));
+          return true;
+        },
+        closeMove: async (id) => {
+          const today = todayIso();
+          const move = societies[society].moves.find((m) => m.id === id);
+          if (!person || !move || !canConfirm(person, move, today)) return 'taken';
+          const everyone = getPeople(person, setup);
+          const gone = leavers(everyone, move).map((p) => p.id);
+          const staying = everyone.filter((p) => !gone.includes(p.id));
+          setSetup((s) => ({ ...s, movedOut: [...s.movedOut, ...gone] }));
+          setExtras((e) => closeMoves(holdCredit(e, staying, move.flat, today), today, (m) => m.id === id));
+          return { held: creditToHold(societies[society], staying, move.flat) };
         },
         changePhone: async (id, phone) => {
           const old = person && getPeople(person, setup).find((p) => p.id === id)?.phone;
