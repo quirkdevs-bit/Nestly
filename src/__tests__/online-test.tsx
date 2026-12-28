@@ -452,6 +452,23 @@ test('a missing payment is looked for again with its own amount, not what is due
   expect(state.calls.find(([name]) => name === 'report_payment')![1]).toMatchObject({ p_amount: 100000 });
 });
 
+test('already paid another way: reported once, and asked again only if it could not be sent', async () => {
+  await signIn('9800000001');
+  await tap('I have already paid');
+  state.down = true;
+  await tap('Yes, I have paid');
+  expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+  expect(button('Yes, I have paid')).toBeTruthy();
+  state.down = false;
+  await later();
+  await tap('Yes, I have paid');
+  expect(screen.getByText('Thank you, Sarah')).toBeTruthy();
+  await tap('Done');
+  expect(screen.getByText('Being checked')).toBeTruthy();
+  expect(state.payment).toBe('waiting');
+  expect(state.calls.filter(([name]) => name === 'report_payment').at(-1)).toEqual(['report_payment', { p_flat: 'f1', p_amount: 500000, p_sure: true }]);
+});
+
 test('a paid flat sees its receipt', async () => {
   state.payment = 'found';
   Object.assign(state.tables, {
@@ -1986,12 +2003,14 @@ test('who came to my home: read when it opens, with what became of each', async 
   for (const hidden of [/^Old/, /^Stranger/]) expect(screen.queryByText(hidden)).toBeNull();
 });
 
-test('who came to my home: nobody yet, and not for an owner who lives elsewhere', async () => {
+test('who came to my home: nobody yet', async () => {
   await signIn('9800000001');
   await tap('Who came to my home');
   await act(async () => {});
   expect(screen.getByText('Nobody has come yet.')).toBeTruthy();
-  await screen.unmount();
+});
+
+test('who came to my home: not for an owner who lives elsewhere', async () => {
   state.tables.residences[0].lives_here = false;
   await signIn('9800000001');
   expect(screen.queryByText('Who came to my home')).toBeNull();

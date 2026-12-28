@@ -127,6 +127,29 @@ test('paying: never asked to pay twice, and nothing marks a payment as received'
   expect(screen).toHavePathname('/pay');
 });
 
+test('already paid another way: asked once more, then never asked to pay', async () => {
+  await signIn('9800000002');
+  await tap('I have already paid');
+  expect(screen.getByText('Have you already paid ₹5,000?')).toBeTruthy();
+  await tap('No, not yet');
+  expect(screen).toHavePathname('/home');
+  await tap('Pay ₹5,000');
+  await tap('I have already paid');
+  await tap('Yes, I have paid'); // A double tap must not answer.
+  expect(screen.getByText('Have you already paid ₹5,000?')).toBeTruthy();
+  await pass(1);
+  await tap('No, not yet');
+  expect(screen.getByText('December maintenance')).toBeTruthy();
+  await pass(1);
+  await tap('I have already paid');
+  await pass(1);
+  await tap('Yes, I have paid');
+  expect(screen.getByText('Thank you, Anita')).toBeTruthy();
+  await tap('Done');
+  expect(screen.getByText('Being checked')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Pay|already paid/ })).toBeNull();
+});
+
 test('nothing due: no way to pay', async () => {
   const home = jest.spyOn(sample, 'getHome').mockImplementation(() => ({ secretaryName: 'Mr Das', phones: null, upi: null, missing: null, due: null, visitor: null }));
   await signIn('9800000001');
@@ -1687,6 +1710,9 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   look();
   await tap(t('Go back'));
   for (const answer of ['Yes, it did', 'I am not sure'] as const) {
+    await tap(t('I have already paid'));
+    look();
+    await tap(t('No, not yet'));
     await tap(t('Pay {0}', '₹5,000'));
     look();
     await tap(t('Pay {0}', '₹5,000'));

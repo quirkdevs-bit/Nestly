@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -10,6 +10,7 @@ import { useLanguage } from '@/i18n/language';
 import { formatRupees } from '@/i18n/translate';
 import { useSession } from '@/session';
 import { useCall } from '@/use-call';
+import { useOnce } from '@/use-once';
 import { useWhatsApp } from '@/use-whatsapp';
 
 export default function PayScreen() {
@@ -18,6 +19,9 @@ export default function PayScreen() {
   const show = useMessage();
   const whatsApp = useWhatsApp();
   const call = useCall();
+  const once = useOnce();
+  const { already } = useLocalSearchParams<{ already?: string }>(); // From home's "I have already paid".
+  const [claiming, setClaiming] = useState(!!already);
   const [justAnswered, setJustAnswered] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!person || !home) return null;
@@ -51,7 +55,8 @@ export default function PayScreen() {
     setBusy(true);
     const saved = await setPayment(next);
     setBusy(false);
-    if (!saved) show(t('Nestly can’t be reached. Check the internet and try again.'));
+    if (saved) setClaiming(false);
+    else show(t('Nestly can’t be reached. Check the internet and try again.'));
   };
   const answer = (next: 'paid' | 'unsure') => {
     setJustAnswered(true);
@@ -94,6 +99,19 @@ export default function PayScreen() {
       : outcome(t('That is all right'), t('Please do not pay again yet. The treasurer will look in the bank account and tell you.'), done);
   }
 
+  // A wrong tap here would hide "Pay" until the committee has looked, so it is asked once more.
+  if (claiming) {
+    return outcome(
+      t('Have you already paid {0}?', formatRupees(due.amount)),
+      t('Say yes only if the money has left your bank account. The treasurer will look for it. If you paid a different amount, say yes too.'),
+      <>
+        <Button label={t(busy ? 'Please wait' : 'Yes, I have paid')} onPress={once(() => answer('paid'))} />
+        <Button kind="other" label={t('No, not yet')} onPress={once(() => (already ? goHome() : setClaiming(false)))} />
+        <Button kind="other" label={t('I am not sure')} onPress={once(() => answer('unsure'))} />
+      </>,
+    );
+  }
+
   // The society's UPI link opens here once there is a real UPI ID to pay.
   const pay = () => setPayment('opened');
   const askFamily = () =>
@@ -110,6 +128,7 @@ export default function PayScreen() {
         <>
           <Footer>
             <Button big label={t('Pay {0}', formatRupees(due.amount))} onPress={pay} />
+            <Button kind="other" label={t('I have already paid')} onPress={once(() => setClaiming(true))} />
             <Button kind="other" label={t('Ask my family to pay')} onPress={askFamily} />
             {seeReceipt}
           </Footer>

@@ -333,6 +333,8 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 
 **New resident home (28 December 2026):** after comparing Nestly's screens with MyGate's; the [design](https://claude.ai/artifact/Uc5uKU2hFUwR9cwHzsPqRn) was approved first. The four main jobs are large tiles with an icon, words and how things stand. The rest is the list below, now with icons, and Emergency and Call the guard share one bar. "Who came to my home" lists visitors and daily help of the last 90 days by day, for the people of that flat only. It does not say who at home let someone in. Not yet tried with an elderly resident.
 
+**"I have already paid" (28 December 2026):** beside Pay on the home page and the payment page, for someone who paid at the bank or in another app. It asks once more, then tells the committee, which looks in the bank account as for any other payment. It is reported as the full amount due; if they paid another amount, the committee writes what it finds. It can't be taken back by the resident. Not built: a reference number or a picture of the payment.
+
 **Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
 
 **New phone numbers (25 December 2026):** the committee changes a resident's number under People. A committee member changes only their own. If they have lost the old one, another member takes them off the committee, changes it, and asks for them to join again.

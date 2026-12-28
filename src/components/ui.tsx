@@ -115,14 +115,15 @@ export function ListRow({ icon, label, note, onPress }: { icon?: IconName; label
 }
 
 /** The one thing that needs this person now. */
-export function NowCard({ title, detail, action, onPress }: { title: string; detail: string; action?: string; onPress?: () => void }) {
+export function NowCard({ title, detail, action, onPress, other }: { title: string; detail: string; action?: string; onPress?: () => void; other?: { label: string; onPress: () => void } }) {
   return (
     <View style={styles.now}>
       <Text style={styles.nowTitle}>{title}</Text>
       <Text style={styles.nowDetail}>{detail}</Text>
       {action && onPress && (
-        <View style={{ marginTop: 10 }}>
+        <View style={{ marginTop: 10, gap: 10 }}>
           <Button label={action} onPress={onPress} />
+          {other && <Button kind="other" label={other.label} onPress={other.onPress} />}
         </View>
       )}
     </View>

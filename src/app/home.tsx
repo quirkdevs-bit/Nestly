@@ -50,7 +50,7 @@ export default function HomeScreen() {
   ) : alerts.offer ? (
     <NowCard title={t(person.livesElsewhere ? 'Know when there is a bill or notice' : 'Know when someone is at the gate')} detail={t('Your phone can tell you, even when Nestly is closed.')} action={t('See how')} onPress={() => router.push('/alerts')} />
   ) : due && !payment ? (
-    <NowCard title={t('Maintenance is due')} detail={t('{0} by {1}', formatRupees(due.amount), day(due.by))} action={t('Pay {0}', formatRupees(due.amount))} onPress={pay} />
+    <NowCard title={t('Maintenance is due')} detail={t('{0} by {1}', formatRupees(due.amount), day(due.by))} action={t('Pay {0}', formatRupees(due.amount))} onPress={pay} other={{ label: t('I have already paid'), onPress: () => router.push('/pay?already=yes') }} />
   ) : news ? (
     <NowCard title={t(stepPhrases[stateOf(news)])} detail={t(problemTitles[news.kind])} action={t('See it')} onPress={() => router.push({ pathname: '/problem', params: { id: news.id } })} />
   ) : unread ? (
