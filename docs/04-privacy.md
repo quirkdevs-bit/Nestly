@@ -2,6 +2,14 @@
 
 What people are told, and what must still be true or built before real residents use Nestly. This is a draft for a lawyer, not legal advice.
 
+## The page, version 2 (28 December 2026)
+
+As version 1 below, with one more line for residents and the committee under "What we keep, and why", after the one about visitors:
+
+- Which company a delivery is from, and the last 4 digits of a cab’s number, so that you know what has come.
+
+Everyone is asked to agree again, because which companies come to a home says something about the people in it.
+
 ## The page, version 1 (27 December 2026)
 
 Shown in the person's own language after they sign in. The other three languages are in [02-wording.csv](02-wording.csv), under "Privacy". When the meaning changes, raise `PRIVACY_VERSION`, keep this version here and add the new one above it.
@@ -68,7 +76,7 @@ It opens with: "This is what Nestly keeps about you. Read it, or ask someone to 
 
 Every night at 3 (`supabase/migrations/20261228090000_erase.sql`), once it is more than a year old:
 
-- **Visits, guest codes and each day a helper came.** A helper stays while a flat still has them, and goes a year after the last flat ended it or moved out.
+- **Visits, guest codes, deliveries and cabs that a home expected, and each day a helper came.** The expected ones were added by `20261228140000_who_is_coming.sql`. A helper stays while a flat still has them, and goes a year after the last flat ended it or moved out.
 - **The phone number of someone who moved out**, a year after they left their last flat: in the record of changes, beside credit still owed to them, and in Supabase's list of numbers that signed in. Their name stays, because it is on bills and receipts. The credit is still owed, so the committee should pay it back within the year.
 - **A guard who left**, with their shifts and secret number.
 - **The proof that they agreed**, for both.

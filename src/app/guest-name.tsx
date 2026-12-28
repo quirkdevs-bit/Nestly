@@ -31,7 +31,7 @@ export default function GuestNameScreen() {
   return (
     <Screen>
       <BackButton onPress={goBack} />
-      <Heading>{t('Who is coming today?')}</Heading>
+      <Heading>{t('What is your guest’s name?')}</Heading>
       <TextField
         label={t('Their name')}
         value={name}

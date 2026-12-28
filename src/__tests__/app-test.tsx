@@ -164,6 +164,7 @@ test('a resident makes one-day codes and can find them again', async () => {
   await visit('/guest-pass?code=482913'); // Only this flat's own codes.
   expect(screen).toHavePathname('/home');
   await fireEvent.press(screen.getByText('I am expecting someone'));
+  await tap('Guest');
   await tap('Make a gate code');
   expect(screen.getByText('Write their name.')).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText('Their name'), ' Nilima ');
@@ -176,8 +177,9 @@ test('a resident makes one-day codes and can find them again', async () => {
   await tap('Done');
   expect(screen).toHavePathname('/home');
   await fireEvent.press(screen.getByText('I am expecting someone'));
-  expect(screen.getByText('Your guests today')).toBeTruthy();
+  expect(screen.getByText('Coming today')).toBeTruthy();
   await tap('Someone else is coming');
+  await tap('Guest');
   await fireEvent.changeText(screen.getByLabelText('Their name'), 'Omar');
   await tap('Make a gate code');
   await tap('Done');
@@ -487,7 +489,7 @@ test('guard needs a PIN, sees only the gate, and ends the shift', async () => {
   await tap('Start my shift');
   expect(screen).toHavePathname('/gate');
   expect(screen.getByText('Gate 1, Bikram')).toBeTruthy();
-  for (const path of ['/home', '/pay', '/receipt', '/guests', '/guest-name', '/guest-pass', '/check', '/checked', '/dues', '/setup', '/people', '/upi']) {
+  for (const path of ['/home', '/pay', '/receipt', '/guests', '/guest-name', '/guest-pass', '/coming', '/coming-company', '/coming-what', '/coming-cab', '/coming-done', '/check', '/checked', '/dues', '/setup', '/people', '/upi']) {
     await visit(path);
     expect(screen).toHavePathname('/gate');
   }
@@ -502,12 +504,18 @@ const startShift = async (t: (p: Phrase, ...v: string[]) => string = (p) => p) =
   await tap(t('Start my shift'));
 };
 const pass = (seconds: number) => act(async () => void jest.advanceTimersByTime(seconds * 1000));
-async function ask(block: string, number: string, name: string, reason = 'Guest') {
+/** `more`: a delivery's company, or a cab's number, null when the guard can't read it. */
+async function ask(block: string, number: string, name: string, reason = 'Guest', more: string | null = 'Flipkart') {
   await tap('New visitor');
   await tap(`Block ${block}`);
   await type(number);
   await tap('Next');
   await tap(reason);
+  if (reason === 'Delivery') await tap(more!);
+  if (reason === 'Cab') {
+    if (more) await type(more);
+    await tap(more ? 'Next' : 'I can’t read it');
+  }
   await fireEvent.changeText(screen.getByLabelText('Name'), name);
   await tap('Next');
   await type('9811111111');
@@ -585,7 +593,7 @@ test('guard logs a visitor: each question is checked, then the flat decides', as
 test('the questions about a visitor can’t be skipped', async () => {
   await signIn('9800000003');
   await startShift();
-  for (const path of ['/visit-why', '/visit-name', '/visit-phone', '/visit-answer?id=gone']) {
+  for (const path of ['/visit-why', '/visit-company', '/visit-cab', '/visit-name', '/visit-phone', '/visit-answer?id=gone']) {
     await visit(path);
     expect(screen).toHavePathname('/gate');
   }
@@ -622,7 +630,7 @@ test('a flat that says no, and one that never answers', async () => {
 test('a parcel left at the gate: kept for the flat, ticked off, and taken back when that was wrong', async () => {
   await signIn('9800000202');
   await tap('See who it is');
-  expect(screen.getByText('A delivery for your home.')).toBeTruthy();
+  expect(screen.getByText('Delivery: Amazon')).toBeTruthy();
   await tap('Leave it at the gate');
   expect(screen.getByText('The guard will keep your parcel')).toBeTruthy();
   await tap('Done');
@@ -675,6 +683,89 @@ test('a parcel left at the gate: kept for the flat, ticked off, and taken back w
   await tap('Done');
   expect(screen.getByText('Parcels to collect: 1')).toBeTruthy();
   expect(screen.getByText('Inside now: 3')).toBeTruthy();
+});
+
+test('a delivery or cab a home expects: added, shown on home, and taken off', async () => {
+  await signIn('9800000001');
+  await fireEvent.press(screen.getByText('I am expecting someone'));
+  await tap('Delivery');
+  await tap('Amazon');
+  await fireEvent.press(button('Let them come to my door'));
+  await fireEvent.press(button('Done')); // A double tap makes one.
+  await act(async () => {});
+  await visit('/guests');
+  expect(screen.getAllByRole('button', { name: /^Amazon/ })).toHaveLength(1);
+  await pass(1);
+  await tap('Someone else is coming');
+  await tap('Delivery');
+  await tap('Amazon');
+  await tap('Keep it at the gate'); // The same one, with another answer.
+  expect(screen.getByText('The guard will keep it at the gate for you.')).toBeTruthy();
+  await tap('Go back');
+  await pass(1);
+  await visit('/coming');
+  await tap('Cab');
+  await type('48');
+  await tap('Let this cab in');
+  expect(screen.getByText('The number needs 4 digits.')).toBeTruthy();
+  await type('21');
+  await tap('Let this cab in');
+  expect(screen.getByText('The guard will let them in without asking you.')).toBeTruthy();
+  await tap('Done');
+  expect(screen.getByText('Cab, number ending 4821, Amazon')).toBeTruthy();
+  await fireEvent.press(screen.getByText('I am expecting someone'));
+  await fireEvent.press(screen.getByText('Cab, number ending 4821'));
+  await tap('It is not coming');
+  expect(screen).toHavePathname('/home');
+  expect(screen.getByText('Taken off. If it comes, the guard asks you.')).toBeTruthy();
+  expect(screen.queryByText(/4821/)).toBeNull();
+  await visit('/coming-what?company=Anyone');
+  expect(screen).toHavePathname('/home');
+  jest.setSystemTime(new Date(2026, 11, 24, 9)); // Tomorrow it no longer counts.
+  await visit('/guests');
+  expect(screen).toHavePathname('/coming');
+});
+
+test('the gate knows at once what a flat expects, once, and only when the company or number fits', async () => {
+  await signIn('9800000003');
+  await startShift();
+  await ask('C', '204', 'Hari', 'Delivery', 'Swiggy');
+  expect(screen.getByText('Let them in')).toBeTruthy(); // No waiting.
+  expect(screen.getByText('The flat said this before they came.')).toBeTruthy();
+  expect(screen.getByText('Delivery: Swiggy')).toBeTruthy();
+  await tap('Done');
+  expect(screen.getByText(/^Delivery: Swiggy, came/)).toBeTruthy();
+  await ask('C', '204', 'Hari', 'Delivery', 'Swiggy'); // Used.
+  expect(screen.getByText('Asking C-204')).toBeTruthy();
+  await tap('Go back');
+  await ask('C', '204', 'Omar', 'Cab', '4822');
+  expect(screen.getByText('Omar, Cab, number ending 4822')).toBeTruthy();
+  expect(screen.getByText('Asking C-204')).toBeTruthy();
+  await tap('Go back');
+  await ask('C', '204', 'Omar', 'Cab', '4821');
+  expect(screen.getByText('Let them in')).toBeTruthy();
+  await tap('Done');
+  await ask('C', '204', 'Omar', 'Cab', null);
+  expect(screen.getByText('Asking C-204')).toBeTruthy();
+  await tap('Go back');
+  await ask('C', '204', 'Ajoy', 'Delivery', 'Amazon');
+  expect(screen.getByText('Keep the parcel')).toBeTruthy();
+  await tap('Done');
+  expect(screen.getByText(/^Amazon\. .*Brought by Ajoy\.$/)).toBeTruthy();
+});
+
+test('daily help: a home turns messages about one person on and off', async () => {
+  await signIn('9800000001');
+  await visit('/helper?id=h1');
+  await act(async () => {});
+  expect(screen.getByText('Do you want a message when Lakshmi comes and when they leave?')).toBeTruthy(); // Off at the start.
+  await tap('Yes, tell us');
+  expect(screen.getByText('Your home gets a message when Lakshmi comes and when they leave.')).toBeTruthy();
+  await fireEvent.press(button('Stop these messages')); // A double tap doesn't turn it off again.
+  expect(button('Stop these messages')).toBeTruthy();
+  await pass(1);
+  await tap('Stop these messages');
+  expect(button('Yes, tell us')).toBeTruthy();
 });
 
 test('emergency: opening it calls nobody, and a family member can be added, changed and taken off', async () => {
@@ -1640,6 +1731,25 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   await tap(t('Done'));
   look();
   await fireEvent.press(screen.getByText(t('I am expecting someone')));
+  look();
+  await tap(t('Delivery'));
+  look();
+  await tap(t('Courier or post'));
+  look();
+  await tap(t('Keep it at the gate'));
+  look();
+  await tap(t('Done'));
+  await visit('/coming');
+  await tap(t('Cab'));
+  await tap(t('Let this cab in'));
+  look();
+  await type('4821');
+  await tap(t('Let this cab in'));
+  look();
+  await tap(t('It is not coming'));
+  look();
+  await visit('/coming');
+  await tap(t('Guest'));
   await tap(t('Make a gate code'));
   look();
   await fireEvent.changeText(screen.getByLabelText(t('Their name')), 'Omar');
@@ -1687,6 +1797,9 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   await fireEvent.press(screen.getByText('Lakshmi'));
   await act(async () => {});
   look();
+  await tap(t('Yes, tell us'));
+  look();
+  await pass(1);
   await tap(t('Call {0}', 'Lakshmi'));
   look();
   await tap(t('See {0}', t('{0} November').trim()));
@@ -1838,7 +1951,27 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   await tap(t('Block {0}', 'C'));
   await type('204');
   await tap(t('Next'));
+  await tap(t('Cab'));
+  look();
+  await tap(t('Next'));
+  look();
+  await type('4821');
+  await tap(t('Next'));
+  await fireEvent.changeText(screen.getByLabelText(t('Name')), 'Omar');
+  look();
+  await tap(t('Next'));
+  await type('9811111111');
+  await tap(t('Ask {0}', 'C-204'));
+  look(); // The flat has said yes beforehand.
+  await tap(t('Done'));
+  look();
+  await tap(t('New visitor'));
+  await tap(t('Block {0}', 'C'));
+  await type('204');
+  await tap(t('Next'));
   await tap(t('Delivery'));
+  look();
+  await tap(t('Flipkart'));
   await fireEvent.changeText(screen.getByLabelText(t('Name')), 'Omar');
   await tap(t('Next'));
   await type('9811111111');
@@ -1870,7 +2003,7 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   // A flat calls back, then changes its answer once more.
   await visit('/visit-change');
   look();
-  for (const yes of ['Yes, let them in', 'Yes, do not let them in'] as const) {
+  for (const yes of ['Yes, do not let them in', 'Yes, let them in'] as const) {
     await fireEvent.press(screen.getAllByRole('button', { name: /, [A-C]-\d+/ })[0]);
     look();
     await pass(1);

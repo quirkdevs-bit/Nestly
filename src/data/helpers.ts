@@ -22,14 +22,14 @@ export function helperDays(times: { came: number; left: number | null }[]): Help
 }
 
 /** The gate's list by name, one row for each person. The flat that added them first gives the name. */
-export function gateHelpers(homes: { helperId: string; name: string; kind: HelperKind; flat: string; ended?: boolean }[], inside: { id: string; helperId: string; came: number }[]): GateHelper[] {
+export function gateHelpers(homes: { helperId: string; name: string; kind: HelperKind; flat: string; ended?: boolean; tell?: boolean }[], inside: { id: string; helperId: string; came: number }[]): GateHelper[] {
   const all = [...new Set(homes.map((h) => h.helperId))].flatMap((helperId): GateHelper[] => {
     const now = inside.find((v) => v.helperId === helperId);
     const theirs = homes.filter((h) => h.helperId === helperId);
     const open = theirs.filter((h) => !h.ended);
     // One that every flat has ended is only needed until they have left.
     const shown = open.length ? open : now ? theirs : [];
-    return shown.length ? [{ helperId, name: shown[0].name, kind: shown[0].kind, flats: shown.map((h) => h.flat), inside: now ? { visit: now.id, came: localIso(now.came) } : null }] : [];
+    return shown.length ? [{ helperId, name: shown[0].name, kind: shown[0].kind, flats: shown.map((h) => h.flat), tell: open.some((h) => h.tell), inside: now ? { visit: now.id, came: localIso(now.came) } : null }] : [];
   });
   return all.sort((x, y) => x.name.localeCompare(y.name) || x.flats[0].localeCompare(y.flats[0]));
 }
@@ -42,7 +42,7 @@ export function findHelpers(all: GateHelper[], words: string) {
 
 // The made-up societies ----------------------------------------------------------
 
-type Home = { id: string; helperId: string; society: Person['society']; flat: string; name: string; phone: string; kind: HelperKind; addedAt: number };
+type Home = { id: string; helperId: string; society: Person['society']; flat: string; name: string; phone: string; kind: HelperKind; addedAt: number; tell: boolean };
 type Entry = { id: string; helperId: string; came: number; left: number | null };
 export type Help = { homes: Home[]; entries: Entry[] };
 
@@ -50,7 +50,7 @@ export type Help = { homes: Home[]; entries: Entry[] };
 export function newHelp(now = Date.now()): Help {
   const DAY = 24 * HOUR;
   const morning = new Date(now).setHours(7, 10, 0, 0);
-  const home = (id: string, flat: string, name: string, phone: string, kind: HelperKind): Home => ({ id, helperId: phone, society: 'running', flat, name, phone, kind, addedAt: now - 60 * DAY });
+  const home = (id: string, flat: string, name: string, phone: string, kind: HelperKind): Home => ({ id, helperId: phone, society: 'running', flat, name, phone, kind, addedAt: now - 60 * DAY, tell: false });
   const entries = Array.from({ length: 45 }, (_, i) => morning - (i + 1) * DAY)
     .filter((at) => new Date(at).getDay() !== 0)
     .map((came, i) => ({ id: `e${i}`, helperId: '9800000301', came, left: came + 2 * HOUR }));
@@ -66,7 +66,7 @@ const ofFlat = (person: Person) => (h: Home) => h.society === person.society && 
 export function helpersOf({ homes, entries }: Help, person: Person, now = Date.now()): Helper[] {
   if (person.livesElsewhere) return [];
   const today = localIso(now).slice(0, 10);
-  return homes.filter(ofFlat(person)).map(({ id, helperId, name, phone, kind, addedAt }) => ({ id, helperId, name, phone, kind, cameToday: entries.some((e) => e.helperId === helperId && e.came >= addedAt && localIso(e.came).startsWith(today)) }));
+  return homes.filter(ofFlat(person)).map(({ id, helperId, name, phone, kind, addedAt, tell }) => ({ id, helperId, name, phone, kind, tell, cameToday: entries.some((e) => e.helperId === helperId && e.came >= addedAt && localIso(e.came).startsWith(today)) }));
 }
 
 export const daysOf = ({ homes, entries }: Help, id: string) => {
@@ -85,10 +85,12 @@ export const helpArrivals = ({ homes, entries }: Help, person: Person): Arrival[
 /** Null when this flat has that number on its list already. */
 export function addHelper(help: Help, person: Person, { name, phone, kind }: Pick<Helper, 'name' | 'phone' | 'kind'>, now = Date.now()): Help | null {
   if (help.homes.some((h) => ofFlat(person)(h) && h.phone === phone)) return null;
-  return { ...help, homes: [...help.homes, { id: `h${now}`, helperId: phone, society: person.society, flat: person.flat, name, phone, kind, addedAt: now }] };
+  return { ...help, homes: [...help.homes, { id: `h${now}`, helperId: phone, society: person.society, flat: person.flat, name, phone, kind, addedAt: now, tell: false }] };
 }
 
 export const endHelper = (help: Help, person: Person, id: string): Help => ({ ...help, homes: help.homes.filter((h) => h.id !== id || !ofFlat(person)(h)) });
+
+export const setHelperTell = (help: Help, person: Person, id: string, tell: boolean): Help => ({ ...help, homes: help.homes.map((h) => (h.id === id && ofFlat(person)(h) ? { ...h, tell } : h)) });
 
 export const helpersAtGate = ({ homes, entries }: Help, now = Date.now()) => gateHelpers(homes.filter((h) => h.society === 'running'), entries.filter(isHere(now)));
 

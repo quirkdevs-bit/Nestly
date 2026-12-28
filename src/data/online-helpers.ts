@@ -13,10 +13,10 @@ const from = (isoDate: string) => new Date(`${isoDate}T00:00`).toISOString();
 
 export async function loadHelpers(flatId: string): Promise<Helper[]> {
   const [homes, today] = await Promise.all([
-    need(server!.from('helper_homes').select('id, helper_id, name, kind, helpers(phone)').eq('flat_id', flatId).is('ended_at', null).order('added_at')) as unknown as Promise<{ id: string; helper_id: string; name: string; kind: HelperKind; helpers: { phone: string } }[]>,
+    need(server!.from('helper_homes').select('id, helper_id, name, kind, tell, helpers(phone)').eq('flat_id', flatId).is('ended_at', null).order('added_at')) as unknown as Promise<{ id: string; helper_id: string; name: string; kind: HelperKind; tell: boolean; helpers: { phone: string } }[]>,
     need(server!.from('helper_visits').select('helper_id').gte('came_at', from(todayIso()))),
   ]);
-  return homes.map((h) => ({ id: h.id, helperId: h.helper_id, name: h.name, kind: h.kind, phone: h.helpers.phone, cameToday: today.some((v) => v.helper_id === h.helper_id) }));
+  return homes.map((h) => ({ id: h.id, helperId: h.helper_id, name: h.name, kind: h.kind, tell: h.tell, phone: h.helpers.phone, cameToday: today.some((v) => v.helper_id === h.helper_id) }));
 }
 
 /** This month and the last. */
@@ -37,15 +37,18 @@ export async function endHelper(id: string): Promise<'saved' | 'taken' | 'away'>
   return !error ? 'saved' : error.message === 'no_such_helper' ? 'taken' : 'away';
 }
 
+/** Messages to everyone in this home when they come and when they leave. */
+export const setHelperTell = async (id: string, on: boolean) => !(await server!.rpc('set_helper_tell', { p_home: id, p_on: on })).error;
+
 // At the gate ------------------------------------------------------------------
 
 export async function loadGateHelpers(): Promise<GateHelper[]> {
   const [homes, inside] = await Promise.all([
-    need(server!.from('helper_homes').select('helper_id, name, kind, ended_at, flats(name)').order('added_at')) as unknown as Promise<{ helper_id: string; name: string; kind: HelperKind; ended_at: string | null; flats: { name: string } }[]>,
+    need(server!.from('helper_homes').select('helper_id, name, kind, tell, ended_at, flats(name)').order('added_at')) as unknown as Promise<{ helper_id: string; name: string; kind: HelperKind; tell: boolean; ended_at: string | null; flats: { name: string } }[]>,
     need(server!.from('helper_visits').select('id, helper_id, came_at').is('left_at', null).gte('came_at', new Date(Date.now() - STAY_MS).toISOString())),
   ]);
   return gateHelpers(
-    homes.map((h) => ({ helperId: h.helper_id, name: h.name, kind: h.kind, flat: h.flats.name, ended: !!h.ended_at })),
+    homes.map((h) => ({ helperId: h.helper_id, name: h.name, kind: h.kind, flat: h.flats.name, tell: h.tell, ended: !!h.ended_at })),
     inside.map((v) => ({ id: v.id, helperId: v.helper_id, came: Date.parse(v.came_at) })),
   );
 }

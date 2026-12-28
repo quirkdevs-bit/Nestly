@@ -6,8 +6,10 @@ import { useMessage } from '@/components/message';
 import { GateScene } from '@/components/scenes';
 import { Body, Button, CallBar, Footer, Heading, Screen } from '@/components/ui';
 import type { FlatAnswer, Reason, Visitor, VisitorAnswer } from '@/data/types';
+import { whyOf } from '@/data/visits';
 import { useLanguage } from '@/i18n/language';
 import { useSession } from '@/session';
+import { colors, fonts } from '@/theme';
 import { useCall } from '@/use-call';
 
 const here = { Guest: 'A guest for your home.', Delivery: 'A delivery for your home.', Repair: 'Here to do a repair.', Cab: 'A cab for your home.' } as const satisfies Record<Reason, string>;
@@ -61,15 +63,19 @@ export default function VisitorScreen() {
       footer={
         <>
           <Footer>
-            <Button big label={t('Let {0} in', visitor.name)} onPress={() => answer('in')} />
-            {visitor.reason === 'Delivery' && <Button big kind="other" label={t('Leave it at the gate')} onPress={() => answer('gate')} />}
-            <Button kind="other" label={t('Do not let in')} onPress={() => answer('out')} />
+            <Button big icon="tick" label={t('Let {0} in', visitor.name)} onPress={() => answer('in')} />
+            {visitor.reason === 'Delivery' && <Button big kind="other" icon="parcel" label={t('Leave it at the gate')} onPress={() => answer('gate')} />}
+            <Button big kind="other" icon="cross" label={t('Do not let in')} onPress={() => answer('out')} />
           </Footer>
           <CallBar calls={[{ label: t('Not sure? Call the guard'), onPress: callGuard }]} />
         </>
       }>
       <Heading style={{ fontSize: 38, lineHeight: 50 }}>{t('{0} is at the gate', visitor.name)}</Heading>
-      <Body style={{ fontSize: 22, lineHeight: 31 }}>{visitor.guardName && visitor.reason === 'Repair' ? t('Here to do a repair. Guard {0} is at the gate too.', visitor.guardName) : t(here[visitor.reason])}</Body>
+      {visitor.company || visitor.plate ? (
+        <Body style={{ fontFamily: fonts.strong, fontSize: 26, lineHeight: 36, color: colors.ink }}>{whyOf(t, visitor)}</Body>
+      ) : (
+        <Body style={{ fontSize: 22, lineHeight: 31 }}>{visitor.guardName && visitor.reason === 'Repair' ? t('Here to do a repair. Guard {0} is at the gate too.', visitor.guardName) : t(here[visitor.reason])}</Body>
+      )}
     </Screen>
   );
 }

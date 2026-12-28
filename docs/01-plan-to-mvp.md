@@ -323,7 +323,7 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 
 **New residents (25 December 2026):** the committee adds them under People once a society is open. They see what the flat owes, but nothing the last resident reported, paid or booked.
 
-**Daily help (27 December 2026):** after comparing Nestly with MyGate. A flat adds its maid, cook, driver or nurse once; the guard then lets them in with one tap, and the flat sees which days they came. The committee does not see who works for whom. Not built: wages, days off and alerts on arrival.
+**Daily help (27 December 2026):** after comparing Nestly with MyGate. A flat adds its maid, cook, driver or nurse once; the guard then lets them in with one tap, and the flat sees which days they came. The committee does not see who works for whom. Not built: wages and days off. Messages on arrival came on 28 December 2026.
 
 **Leave it at the gate (27 December 2026):** a third answer for deliveries. The guard keeps the parcel until the flat collects it; the guard ticks it off, or the flat does. Not built: reminders and parcel photos.
 
@@ -334,6 +334,14 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 **New resident home (28 December 2026):** after comparing Nestly's screens with MyGate's; the [design](https://claude.ai/artifact/Uc5uKU2hFUwR9cwHzsPqRn) was approved first. The four main jobs are large tiles with an icon, words and how things stand. The rest is the list below, now with icons, and Emergency and Call the guard share one bar. "Who came to my home" lists visitors and daily help of the last 90 days by day, for the people of that flat only. It does not say who at home let someone in. Not yet tried with an elderly resident.
 
 **"I have already paid" (28 December 2026):** beside Pay on the home page and the payment page, for someone who paid at the bank or in another app. It asks once more, then tells the committee, which looks in the bank account as for any other payment. It is reported as the full amount due; if they paid another amount, the committee writes what it finds. It can't be taken back by the resident. Not built: a reference number or a picture of the payment.
+
+**Who is coming (28 December 2026, on the project):** after comparing Nestly with MyGate.
+
+- The buttons for a visitor have a tick, a parcel or a cross beside the words.
+- The guard says which company a delivery is from, and the last 4 digits of a cab's number. The home sees both.
+- A home can say beforehand that a delivery or a cab is coming, and what the guard should do. It works once, that day only. The guard is not told what is expected, only gets the answer at once when the company or number fits.
+- A home can ask for a message when its daily help comes and leaves, person by person. It starts off.
+- Left for later on purpose: answering from the alert itself, because a wrong tap could let a stranger in, and speaking instead of typing. Both wait until elderly residents have tried the app. Switching between two flats waits until someone needs it.
 
 **Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
 

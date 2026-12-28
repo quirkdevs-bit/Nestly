@@ -3,7 +3,7 @@ import { localIso, type Phrase } from '@/i18n/translate';
 import type { Consent } from './types';
 
 /** Raise this whenever what the page says changes in meaning. Everyone is then asked again. The text of each version is kept in docs/04-privacy.md. */
-export const PRIVACY_VERSION = 1;
+export const PRIVACY_VERSION = 2;
 
 type Part = { title: Phrase; lines: Phrase[] };
 
@@ -22,6 +22,7 @@ export const privacyPage: Record<'resident' | 'guard', Part[]> = {
         'Your name, phone number and flat, so that you can sign in and your society can reach you.',
         'Your bills and payments, for the society’s accounts.',
         'Your visitors, guests and daily help, with their names and phone numbers, so that you decide who comes in.',
+        'Which company a delivery is from, and the last 4 digits of a cab’s number, so that you know what has come.',
         'What you report as broken, with its photo, and your hall bookings, so that the committee can answer.',
         'If you choose to add them: a family member to call in an emergency, and alerts on this phone.',
       ],

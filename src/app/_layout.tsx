@@ -60,14 +60,14 @@ function Screens() {
     if (ready) SplashScreen.hide();
   }, [ready]);
 
-  // A tapped alert opens what it is about. A bill is what the home screen asks about.
+  // A tapped alert opens what it is about. A bill is what the home screen asks about, and it shows who of the daily help came today.
   const { opened, tapped } = alerts;
   const tappedNow = ready && access.resident && (tapped !== 'visitor' || home?.visitor) ? tapped : null;
   useEffect(() => {
     if (!tappedNow) return;
     opened();
     router.dismissTo('/home');
-    if (tappedNow !== 'bill') router.push(tappedNow === 'visitor' ? '/visitor' : '/notices');
+    if (tappedNow === 'visitor' || tappedNow === 'notice') router.push(tappedNow === 'visitor' ? '/visitor' : '/notices');
   }, [tappedNow, opened]);
 
   if (!ready) return null;
@@ -120,6 +120,11 @@ function Screens() {
         <Stack.Screen name="alerts" />
         <Stack.Screen name="guests" />
         <Stack.Screen name="guest-name" />
+        <Stack.Screen name="coming" />
+        <Stack.Screen name="coming-company" />
+        <Stack.Screen name="coming-what" />
+        <Stack.Screen name="coming-cab" />
+        <Stack.Screen name="coming-done" />
         <Stack.Screen name="guest-pass" />
         <Stack.Screen name="helpers" />
         <Stack.Screen name="helper-kind" />
@@ -199,6 +204,8 @@ function Screens() {
         <Stack.Screen name="gate" />
         <Stack.Screen name="visit-flat" />
         <Stack.Screen name="visit-why" />
+        <Stack.Screen name="visit-company" />
+        <Stack.Screen name="visit-cab" />
         <Stack.Screen name="visit-name" />
         <Stack.Screen name="visit-phone" />
         <Stack.Screen name="visit-answer" />

@@ -23,7 +23,8 @@ export async function permission(ask: boolean): Promise<'on' | 'off' | 'blocked'
 }
 
 /** Names the kinds of alert, as the phone's settings show them; each can be turned off there. Android asks for permission only once there is one. */
-export async function nameAlerts(visitors: string, news: string) {
+export async function nameAlerts(visitors: string, news: string, help: string) {
+  await phone!.setNotificationChannelAsync('help', { name: help, importance: phone!.AndroidImportance.HIGH, sound: 'default' });
   await phone!.setNotificationChannelAsync('news', { name: news, importance: phone!.AndroidImportance.HIGH, sound: 'default' });
   await phone!.setNotificationChannelAsync('visitors', { name: visitors, importance: phone!.AndroidImportance.MAX, vibrationPattern: [0, 400, 200, 400], enableVibrate: true, sound: 'default' });
 }
@@ -35,12 +36,13 @@ export const giveUpAddress = () => phone?.unregisterForNotificationsAsync().catc
 
 export const clearAlerts = () => phone?.dismissAllNotificationsAsync().catch(() => {});
 
-/** Takes only the visitors, or only the bills and notices, out of the phone's tray. */
+/** Takes only the visitors, or only the rest, out of the phone's tray. */
 export async function clearKind(kind: 'visitors' | 'news') {
   const shown = (await phone?.getPresentedNotificationsAsync().catch(() => null)) ?? [];
   for (const { request } of shown) {
     // One that came while Nestly was closed was shown by Android itself, and only its tag is known.
-    const news = !!request.content.data?.news || /[?&]tag=news-/.test(request.identifier);
+    const { data } = request.content;
+    const news = !!data?.news || !!data?.help || /[?&]tag=(news|help)-/.test(request.identifier);
     if (news === (kind === 'news')) phone!.dismissNotificationAsync(request.identifier).catch(() => {});
   }
 }
@@ -48,9 +50,9 @@ export async function clearKind(kind: 'visitors' | 'news') {
 /** `onTap` also runs for the alert that started the app. */
 export function watchAlerts(onArrive: () => void, onTap: (kind: AlertKind) => void) {
   const tapped = ({ notification }: import('expo-notifications').NotificationResponse) => {
-    const news = notification.request.content.data?.news;
+    const { news, help } = notification.request.content.data ?? {};
     phone!.clearLastNotificationResponseAsync().catch(() => {});
-    onTap(news === 'bill' || news === 'notice' ? news : 'visitor');
+    onTap(help ? 'help' : news === 'bill' || news === 'notice' ? news : 'visitor');
   };
   phone!.getLastNotificationResponseAsync().then((response) => response && tapped(response), () => {});
   const watching = [phone!.addNotificationReceivedListener(onArrive), phone!.addNotificationResponseReceivedListener(tapped)];

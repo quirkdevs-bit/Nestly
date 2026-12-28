@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
 
-import { newsMessage, sendAlerts, visitMessage } from '../functions/alert/alert.ts';
+import { helpMessage, newsMessage, sendAlerts, visitMessage } from '../functions/alert/alert.ts';
 
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const settings = { url: 'https://db.test', publishableKey: 'pub', secretKey: 'sec', firebase: { project_id: 'nestly-test', client_email: 'x@y', private_key: privateKey } };
@@ -16,9 +16,9 @@ const world = ({ sees = true, phones = [], google = () => [200, {}] } = {}) => {
     const body = options.body instanceof URLSearchParams ? options.body : options.body && JSON.parse(options.body);
     calls.push({ url: String(url), headers: options.headers, body });
     const say = (status, answer) => new Response(JSON.stringify(answer), { status });
-    if (/\/(visits|notices|bills)\?/.test(url)) return say(200, sees ? [{ id: visit }] : []);
+    if (/\/(visits|helper_visits|notices|bills)\?/.test(url)) return say(200, sees ? [{ id: visit }] : []);
     if (url.includes('oauth2')) return say(200, { access_token: 'pass', expires_in: 3600 });
-    if (/take_(news_)?alerts$/.test(url)) return say(200, phones);
+    if (/take_(news_|helper_)?alerts$/.test(url)) return say(200, phones);
     if (url.includes('fcm')) return say(...google(body.message.token));
     return new Response(null, { status: 204 });
   };
@@ -101,4 +101,30 @@ test('Bills and notices have words in all four languages, for every month', () =
         if (kind === 'bill') assert.ok(body.includes('28') && !title.includes('28'));
         if (language !== 'en') assert.ok(!/[a-z]/i.test((title + body).replace('Nestly', '')), `${language} ${two}: ${title} ${body}`);
       }
+});
+
+test('The company or the cab’s number is in the alert, and what was expected says so', () => {
+  const say = (part) => visitMessage(visit, { ...phone('a'), ...part }).message.notification;
+  assert.deepEqual(say({ company: 'Amazon' }), { title: 'Someone is at the gate', body: 'Arun, Delivery: Amazon' });
+  assert.deepEqual(say({ company: 'Amazon', answer: 'gate' }), { title: 'Your delivery is here', body: 'Delivery: Amazon. The guard keeps it for you.' });
+  assert.deepEqual(say({ reason: 'Cab', plate: '4821', answer: 'in' }), { title: 'Your cab is here', body: 'Cab, number ending 4821. The guard lets them in, as you asked.' });
+  for (const language of ['as', 'bn', 'hi'])
+    for (const answer of [null, 'in', 'gate'])
+      for (const why of [...['Amazon', 'Flipkart', 'Meesho', 'Swiggy', 'Zomato', 'Blinkit', 'Courier or post'].map((company) => ({ company })), { reason: 'Cab', plate: '4821' }]) {
+        const { title, body } = say({ language, answer, ...why });
+        assert.ok(!/[a-z]|\{\d\}/i.test((title + body).replace('Arun', '')), `${language}: ${title} ${body}`);
+      }
+});
+
+test('A home is told that its helper came, then left, under one tag', async () => {
+  const w = world({ phones: [{ token: 'a', language: 'en', name: 'Lakshmi', gone: false }] });
+  assert.deepEqual(await sendAlerts({ helper: visit }, 'Bearer gate', settings, w.get), { status: 200, sent: 1 });
+  assert.match(w.calls[0].url, /helper_visits\?id=eq\..*&select=id$/);
+  assert.deepEqual(w.to('take_helper_alerts').map((c) => c.body), [{ p_visit: visit }]);
+  const { notification, data, android } = w.to('fcm')[0].body.message;
+  assert.deepEqual([notification, data], [{ title: 'Lakshmi has come in.', body: 'Daily help' }, { help: visit }]);
+  const left = helpMessage(visit, { token: 'a', language: 'hi', name: 'Lakshmi', gone: true }).message;
+  assert.equal(left.android.notification.tag, android.notification.tag);
+  assert.match(left.notification.title, /^Lakshmi [\u0900-\u097f]/);
+  assert.equal((await sendAlerts({ helper: visit }, 'Bearer stranger', settings, world({ sees: false }).get)).status, 403);
 });

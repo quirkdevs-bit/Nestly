@@ -7,7 +7,7 @@ import { GateScene } from '@/components/scenes';
 import { useMessage } from '@/components/message';
 import { Body, Button, Heading, LanguageButton, NowCard, Problem, Screen, UndoBar } from '@/components/ui';
 import type { Visit } from '@/data/types';
-import { canChange, insideNow, keptParcels, orders, secondsLeft } from '@/data/visits';
+import { canChange, insideNow, keptParcels, orders, secondsLeft, whyOf } from '@/data/visits';
 import { useLanguage } from '@/i18n/language';
 import { isToday, localIso } from '@/i18n/translate';
 import { useSession } from '@/session';
@@ -52,7 +52,7 @@ export default function GateScreen() {
   };
   const cameAt = (visit: Visit) => {
     const at = localIso(visit.answer?.at ?? visit.askedAt);
-    return isToday(at) ? t('{0}, came {1}', t(visit.reason), clock(at)) : t('{0}, {1}', t(visit.reason), when(at));
+    return isToday(at) ? t('{0}, came {1}', whyOf(t, visit), clock(at)) : t('{0}, {1}', whyOf(t, visit), when(at));
   };
 
   return (
@@ -84,7 +84,7 @@ export default function GateScreen() {
           {wasParcel && undoBar}
           <View>
             {parcels.map((visit) => (
-              <PersonRow key={visit.id} title={visit.flat} detail={t('{0}. Brought by {1}.', when(localIso(visit.askedAt)), visit.name)} action={t('Collected')} spoken={t('{0} has collected the parcel', visit.flat)} onPress={leave(visit)} />
+              <PersonRow key={visit.id} title={visit.flat} detail={`${visit.company ? `${t(visit.company)}. ` : ''}${t('{0}. Brought by {1}.', when(localIso(visit.askedAt)), visit.name)}`} action={t('Collected')} spoken={t('{0} has collected the parcel', visit.flat)} onPress={leave(visit)} />
             ))}
           </View>
         </>

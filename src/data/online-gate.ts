@@ -3,7 +3,7 @@ import { localIso } from '@/i18n/translate';
 import { server } from '@/server';
 import { load, save } from '@/storage';
 
-import type { ExpectedGuest, FlatAnswer, GuestCodeResult, Parcel, Reason, ShiftResult, Visit, Visitor, VisitorAnswer } from './types';
+import type { Company, Expected, ExpectedGuest, FlatAnswer, GuestCodeResult, Parcel, Reason, ShiftResult, Visit, Visitor, VisitorAnswer, Why } from './types';
 
 // What the gate phone and a flat ask the server about visitors and guest codes.
 
@@ -23,13 +23,13 @@ export async function endShift() {
   await server!.rpc('end_shift');
 }
 
-type Row = { id: string; name: string; phone: string | null; reason: Reason; code_id: string | null; logged_at: string; answer: FlatAnswer['result'] | null; answered_how: FlatAnswer['how'] | null; answered_at: string | null; left_at: string | null; flats: { name: string } };
+type Row = { id: string; name: string; phone: string | null; reason: Reason; company: Company | null; plate: string | null; code_id: string | null; logged_at: string; answer: FlatAnswer['result'] | null; answered_how: FlatAnswer['how'] | null; answered_at: string | null; left_at: string | null; flats: { name: string } };
 
 /** Everyone this gate may still have to do with, or null when the guard's shift has ended. */
 export async function loadVisits(gateId: string, guardId: string): Promise<Visit[] | null> {
   const [[shift], rows] = await Promise.all([
     need(server!.from('shifts').select('guard_id').eq('gate_id', gateId).is('ended_at', null)),
-    need(server!.from('visits').select('id, name, phone, reason, code_id, logged_at, answer, answered_how, answered_at, left_at, flats(name)').is('left_at', null).order('logged_at')) as unknown as Promise<Row[]>,
+    need(server!.from('visits').select('id, name, phone, reason, company, plate, code_id, logged_at, answer, answered_how, answered_at, left_at, flats(name)').is('left_at', null).order('logged_at')) as unknown as Promise<Row[]>,
   ]);
   if (shift?.guard_id !== guardId) return null;
   const now = Date.now();
@@ -38,18 +38,21 @@ export async function loadVisits(gateId: string, guardId: string): Promise<Visit
     const answer = v.answer && v.answered_how && v.answered_at ? { result: v.answer, how: v.answered_how, at: Date.parse(v.answered_at) } : null;
     // The server doesn't know what the guard has looked at. After a while it no longer matters, for example on a restarted phone.
     const done = answer ? now - answer.at > 5 * MINUTE : now - askedAt > 60 * MINUTE;
-    return { id: v.id, flat: v.flats.name, reason: v.reason, name: v.name, phone: v.phone, guardId, code: v.code_id, askedAt, answer, done, leftAt: null };
+    return { id: v.id, flat: v.flats.name, reason: v.reason, company: v.company, plate: v.plate, name: v.name, phone: v.phone, guardId, code: v.code_id, askedAt, answer, done, leftAt: null };
   });
 }
 
 /** The visit's id, or null when it was not saved. */
-export async function logVisit(entry: string, flatId: string, visit: { name: string; phone: string; reason: Reason }): Promise<string | null> {
-  const { data, error } = await server!.rpc('log_visit', { p_entry: entry, p_flat: flatId, p_name: visit.name, p_phone: visit.phone, p_reason: visit.reason });
+export async function logVisit(entry: string, flatId: string, visit: Why & { name: string; phone: string }): Promise<string | null> {
+  const { data, error } = await server!.rpc('log_visit', { p_entry: entry, p_flat: flatId, p_name: visit.name, p_phone: visit.phone, p_reason: visit.reason, p_company: visit.company ?? null, p_plate: visit.plate ?? null });
   return error ? null : (data as string);
 }
 
 /** Alerts the flat's phones. Not waited for: if it fails, the guard calls the flat after 60 seconds as always. */
 export const alertFlat = (visitId: string) => void server!.functions.invoke('alert', { body: { visit: visitId } }).catch(() => {});
+
+/** Tells the homes that asked for it that a helper has come or left. The server knows which, and tells each only once. */
+export const alertHelper = (visitId: string) => void server!.functions.invoke('alert', { body: { helper: visitId } }).catch(() => {});
 
 /** Alerts everyone about a notice, or a month's bills. Not waited for: both are on the home screen in any case. The server tells each phone only once. */
 export const alertEveryone = (news: { notice: string } | { bills: string }) => void server!.functions.invoke('alert', { body: news }).catch(() => {});
@@ -84,8 +87,8 @@ const WAITING_MINUTES = 30;
 /** The visitor who has waited longest for this flat. */
 export async function loadVisitor(flatId: string, flat: string): Promise<Visitor | null> {
   const since = new Date(Date.now() - WAITING_MINUTES * MINUTE).toISOString();
-  const [first] = await need(server!.from('visits').select('id, name, reason').eq('flat_id', flatId).is('answer', null).gte('logged_at', since).order('logged_at').limit(1));
-  return first ? { id: first.id, name: first.name, reason: first.reason, flat, guardName: null } : null;
+  const [first] = await need(server!.from('visits').select('id, name, reason, company, plate').eq('flat_id', flatId).is('answer', null).gte('logged_at', since).order('logged_at').limit(1));
+  return first ? { id: first.id, name: first.name, reason: first.reason, company: first.company, plate: first.plate, flat, guardName: null } : null;
 }
 
 /** The answer that stands, which is someone else's if they were first. */
@@ -96,11 +99,28 @@ export async function answerVisit(visitId: string, answer: VisitorAnswer): Promi
 
 /** Deliveries left at the gate and not collected yet. */
 export async function loadParcels(flatId: string): Promise<Parcel[]> {
-  const rows = await need(server!.from('visits').select('id, name, logged_at').eq('flat_id', flatId).eq('answer', 'gate').is('left_at', null).order('logged_at'));
-  return rows.map((v) => ({ id: v.id, name: v.name, at: localIso(Date.parse(v.logged_at)) }));
+  const rows = await need(server!.from('visits').select('id, name, company, logged_at').eq('flat_id', flatId).eq('answer', 'gate').is('left_at', null).order('logged_at'));
+  return rows.map((v) => ({ id: v.id, name: v.name, company: v.company, at: localIso(Date.parse(v.logged_at)) }));
 }
 
 export const collectParcel = async (id: string, collected: boolean) => !(await server!.rpc('collect_parcel', { p_visit: id, p_collected: collected })).error;
+
+/** Deliveries and cabs this home expects today and that have not come yet, newest first. */
+export async function loadExpected(flatId: string): Promise<Expected[]> {
+  const rows = await need(server!.from('expected_visits').select('id, reason, company, plate, answer, made_at').eq('flat_id', flatId).eq('day', localIso(Date.now()).slice(0, 10)).is('used_at', null).is('cancelled_at', null).order('made_at', { ascending: false }));
+  return rows.map(({ made_at, ...e }) => ({ ...e, madeAt: localIso(Date.parse(made_at)) }) as Expected);
+}
+
+export async function expectVisit(flatId: string, { reason, company, plate, answer }: Omit<Expected, 'id' | 'madeAt'>): Promise<{ id: string } | 'many' | 'away'> {
+  const { data, error } = await server!.rpc('expect_visit', { p_flat: flatId, p_reason: reason, p_company: company, p_plate: plate, p_answer: answer });
+  return !error ? { id: data as string } : error.message === 'too_many' ? 'many' : 'away';
+}
+
+/** `taken`: it has come, or someone at home has cancelled it. */
+export async function cancelExpected(id: string): Promise<'saved' | 'taken' | 'away'> {
+  const { error } = await server!.rpc('cancel_expected', { p_id: id });
+  return !error ? 'saved' : error.message === 'too_late' ? 'taken' : 'away';
+}
 
 /** Alerts for this person come to this phone, in this language. */
 export async function savePhone(address: string, language: string) {

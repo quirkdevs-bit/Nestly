@@ -61,7 +61,7 @@ export type Bill = { flat: string; month: string | null; amount: number; dueBy: 
 export type Gate = { id: string; number: number; phone: string; guards: { id: string; name: string }[]; flats?: string[] };
 
 /** Residents are not told the guard's name by the server. */
-export type Visitor = { id: string; name: string; reason: Reason; flat: string; guardName: string | null };
+export type Visitor = { id: string; name: string; flat: string; guardName: string | null } & Why;
 /** `gate`: a delivery that the guard keeps until the flat collects it. */
 export type VisitorAnswer = 'in' | 'out' | 'gate';
 /** One yes to the privacy page, by a person or a guard. `stoppedAt`: when they took it back. */
@@ -70,21 +70,24 @@ export type Consent = { who: string; version: number; at: string; stoppedAt: str
 export type EmergencyContact = { name: string; phone: string };
 export type EmergencyNumbers = { guard: string | null; contact: EmergencyContact | null };
 /** Kept at the gate for this flat. `name` is who brought it. */
-export type Parcel = { id: string; name: string; at: string };
+export type Parcel = { id: string; name: string; company?: Company | null; at: string };
 
 /** A guest a resident expects. The code works once, on the day it was made. */
 export type ExpectedGuest = { id: string; name: string; code: string; madeAt: string };
 
+/** A delivery or cab a home expects today. When it comes, the guard has this answer at once. Works once. */
+export type Expected = { id: string; reason: 'Delivery' | 'Cab'; company: Company | null; /** Last 4 digits. */ plate: string | null; answer: 'in' | 'gate'; madeAt: string };
+
 export type HelperKind = 'House help' | 'Cook' | 'Driver' | 'Child care' | 'Nursing care' | 'Car cleaning' | 'Milk or newspaper' | 'Something else';
 /** Someone who comes to a flat most days. `id` is this flat's entry; `helperId` is the person, who may work for more flats. */
-export type Helper = { id: string; helperId: string; name: string; phone: string; kind: HelperKind; cameToday: boolean };
+export type Helper = { id: string; helperId: string; name: string; phone: string; kind: HelperKind; cameToday: boolean; /** This home gets a message when they come and when they leave. */ tell: boolean };
 /** Someone who came for a home, a visitor or daily help. `answer` is null when none was written down. */
-export type Arrival = { id: string; name: string; why: Reason | HelperKind; came: string; left: string | null; answer: FlatAnswer['result'] | null };
+export type Arrival = Omit<Why, 'reason'> & { id: string; name: string; why: Reason | HelperKind; came: string; left: string | null; answer: FlatAnswer['result'] | null };
 export type ArrivalDay = { date: string; arrivals: Arrival[] };
 export type HelperTime = { came: string; /** Null while inside, or when the guard forgot. */ left: string | null };
 export type HelperDay = { date: string; times: HelperTime[] };
 /** A helper as the guard sees them. */
-export type GateHelper = { helperId: string; name: string; kind: HelperKind; flats: string[]; inside: { visit: string; came: string } | null };
+export type GateHelper = { helperId: string; name: string; kind: HelperKind; flats: string[]; /** A home wants a message about them. */ tell: boolean; inside: { visit: string; came: string } | null };
 
 /** What one flat sees on its home screen. Never holds another flat's data. */
 export type HomeData = {
@@ -234,15 +237,17 @@ export type SocietyPayment = PaymentToCheck & {
 export type Checks = Record<string, CheckResult | number>;
 
 export type Reason = 'Guest' | 'Delivery' | 'Repair' | 'Cab';
+export type Company = 'Amazon' | 'Flipkart' | 'Meesho' | 'Swiggy' | 'Zomato' | 'Blinkit' | 'Courier or post';
+/** `company` is null for one that is not on the list. `plate` is the last 4 digits of a cab's number. */
+export type Why = { reason: Reason; company?: Company | null; plate?: string | null };
 
-/** `none`: the guard phoned the flat and nobody picked up. */
-export type FlatAnswer = { result: VisitorAnswer | 'none'; how: 'app' | 'phone' | 'code'; at: number };
+/** `none`: the guard phoned the flat and nobody picked up. `told`: the flat said it before they came. */
+export type FlatAnswer = { result: VisitorAnswer | 'none'; how: 'app' | 'phone' | 'code' | 'told'; at: number };
 
 /** One person at the gate, from being logged to leaving. Times are in milliseconds. */
-export type Visit = {
+export type Visit = Why & {
   id: string;
   flat: string;
-  reason: Reason;
   name: string;
   phone: string | null; // Guests with a code are not asked for it.
   guardId: string;
@@ -271,7 +276,7 @@ export type GateWork = {
   /** Names one entry, so that asking again after a failure can't make two. */
   newEntry: () => string;
   /** The new visit's id, or null when it was not saved. */
-  askFlat: (entry: string, details: { flat: string; reason: Reason; name: string; phone: string }) => Promise<string | null>;
+  askFlat: (entry: string, details: Why & { flat: string; name: string; phone: string }) => Promise<string | null>;
   numberToCall: (visitId: string) => Promise<{ name: string; phone: string } | 'none' | 'away'>;
   /** What the flat said by phone. False when it was not saved. */
   recordCall: (visitId: string, result: FlatAnswer['result']) => Promise<boolean>;
@@ -292,7 +297,7 @@ export type GateWork = {
 };
 
 /** What an alert was about. */
-export type AlertKind = 'visitor' | 'bill' | 'notice';
+export type AlertKind = 'visitor' | 'bill' | 'notice' | 'help';
 /** Alerts on this phone: someone at the gate, a new bill, a new notice. */
 export type Alerts = {
   /** `blocked`: only the phone's settings can turn them on. Null: this phone can't get them, or it isn't known yet. */
@@ -307,7 +312,7 @@ export type Alerts = {
 };
 
 /** What the guard has filled in so far for a new visitor. */
-export type VisitDraft = { flat?: string; reason?: Reason; name?: string };
+export type VisitDraft = Partial<Why> & { flat?: string; name?: string };
 
 export type HallPart = 'morning' | 'evening' | 'whole';
 export type HallBooking = {

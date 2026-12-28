@@ -21,8 +21,8 @@ export default function VisitWhyScreen() {
           key={reason}
           label={t(reason)}
           onPress={() => {
-            setDraft((d) => ({ ...d, reason }));
-            router.push('/visit-name');
+            setDraft((d) => ({ ...d, reason, company: null, plate: null }));
+            router.push(reason === 'Delivery' ? '/visit-company' : reason === 'Cab' ? '/visit-cab' : '/visit-name');
           }}
         />
       ))}

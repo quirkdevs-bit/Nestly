@@ -6,7 +6,7 @@ import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { useMessage } from '@/components/message';
 import { BackButton, Body, Button, Footer, Heading, Icon, Problem, Screen } from '@/components/ui';
 import type { FlatAnswer } from '@/data/types';
-import { orders, secondsLeft } from '@/data/visits';
+import { orders, secondsLeft, whyOf } from '@/data/visits';
 import { useLanguage } from '@/i18n/language';
 import { useSession } from '@/session';
 import { colors, fonts } from '@/theme';
@@ -43,8 +43,10 @@ export default function VisitAnswerScreen() {
           <Icon name={allowed ? 'tick' : kept ? 'parcel' : 'cross'} color={colors.white} size={104} />
           <Heading style={styles.answerText}>{t(orders[answer.result])}</Heading>
           {kept && <Body style={styles.answerDetail}>{t('They do not go in.')}</Body>}
+          {answer.how === 'told' && <Body style={styles.answerDetail}>{t('The flat said this before they came.')}</Body>}
           {answer.result === 'none' && <Body style={styles.answerDetail}>{t('No one answered')}</Body>}
           <Body style={styles.answerDetail}>{t('{0}, {1}', visit.name, visit.flat)}</Body>
+          {!!(visit.company || visit.plate) && <Body style={styles.answerDetail}>{whyOf(t, visit)}</Body>}
         </View>
       </Screen>
     );
@@ -62,9 +64,9 @@ export default function VisitAnswerScreen() {
       <Screen
         footer={
           <Footer>
-            <Button big label={t('They said yes')} onPress={record('in')} />
-            {visit.reason === 'Delivery' && <Button big kind="other" label={t('Leave it at the gate')} onPress={record('gate')} />}
-            <Button big kind="other" label={t('They said no')} onPress={record('out')} />
+            <Button big icon="tick" label={t('They said yes')} onPress={record('in')} />
+            {visit.reason === 'Delivery' && <Button big kind="other" icon="parcel" label={t('Leave it at the gate')} onPress={record('gate')} />}
+            <Button big kind="other" icon="cross" label={t('They said no')} onPress={record('out')} />
             <Button big kind="other" label={t('No one answered')} onPress={record('none')} />
           </Footer>
         }>
@@ -97,7 +99,7 @@ export default function VisitAnswerScreen() {
     <Screen footer={left === 0 && <Footer><Button big label={t('Call the flat')} onPress={call} /></Footer>}>
       <BackButton onPress={goGate} />
       <Heading style={{ fontSize: 40, lineHeight: 52 }}>{t('Asking {0}', visit.flat)}</Heading>
-      <Body style={{ fontSize: 22, lineHeight: 31 }}>{t('{0}, {1}', visit.name, t(visit.reason))}</Body>
+      <Body style={{ fontSize: 22, lineHeight: 31 }}>{t('{0}, {1}', visit.name, whyOf(t, visit))}</Body>
       {stale && <Problem>{t('Nestly can’t be reached. Answers may be missing. Please call the flat.')}</Problem>}
       {left > 0 ? (
         <>

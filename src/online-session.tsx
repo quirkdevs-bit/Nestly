@@ -5,10 +5,10 @@ import { keepEmergency } from '@/data/emergency';
 import { newExtras } from '@/data/extras';
 import { acceptMissing, askForCode, correctCheck, enterCode, finishChecking, leave, loadAccount, loadChecked, noteReminder, reportPayment, saveCheck, visitorCounts, type OnlineAccount } from '@/data/online';
 import { addPerson, answerJoin, changePhone, holder, moveOut, payBack, setCommittee, undoPayBack } from '@/data/online-people';
-import { answerVisit, cancelGuest, collectParcel, forgetCodes, loadVisitor, makeGuest } from '@/data/online-gate';
+import { answerVisit, cancelExpected, cancelGuest, collectParcel, expectVisit, forgetCodes, loadVisitor, makeGuest } from '@/data/online-gate';
 import { saveContact } from '@/data/online-emergency';
 import { loadArrivals } from '@/data/online-arrivals';
-import { addHelper, endHelper, loadHelperDays } from '@/data/online-helpers';
+import { addHelper, endHelper, loadHelperDays, setHelperTell } from '@/data/online-helpers';
 import { addExpense, addSafety, answerHall, answerProblem, askForHall, cancelExpense, cancelHall, photoLink, publishStatement, readNotices, removeSafety, renewSafety, reporterPhone, seeProblem, sendBills, sendNotice, sendReport, setHall, setMonthlyAmount, setTenantsSeeAccounts, takeDownNotice, writeOpening } from '@/data/online-shared';
 import { agree, stopAgreeing } from '@/data/online-privacy';
 import * as onlineSetup from '@/data/online-setup';
@@ -336,6 +336,9 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
         }
         return result;
       },
+      expected: account?.expected ?? [],
+      expect: async (wanted) => (account?.flatId ? then(await expectVisit(account.flatId, wanted)) : 'away'),
+      cancelExpected: async (id) => then(await cancelExpected(id)),
       privacy: {
         who: gate ? 'guard' : 'resident',
         agreed: me ? agreement(consents, me) : null,
@@ -360,6 +363,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
       helperWork: {
         add: async (helper) => (account?.flatId ? then(await addHelper(account.flatId, helper)) : 'away'),
         end: async (id) => then(await endHelper(id)),
+        tell: async (id, on) => then(await setHelperTell(id, on)),
         days: loadHelperDays,
       },
       gateWork: {

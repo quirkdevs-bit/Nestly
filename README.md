@@ -34,7 +34,7 @@ npm start
 |---|---|
 | 9800000001 | Resident, with a visitor at the gate |
 | 9800000002 | Committee member, who is also a resident |
-| 9800000003 | Gate phone. Pick a guard, then PIN 1234. Guest code 482913. Block A says yes, B says no, C does not answer |
+| 9800000003 | Gate phone. Pick a guard, then PIN 1234. Guest code 482913. Block A says yes, B says no, C does not answer. C-204 has said beforehand: Swiggy may come in, keep Amazon at the gate, let in cab 4821, once each |
 | 9800000004 | First person of a new society, Palm Court. Checks the flats, UPI ID and people, then opens it to everyone |
 | 9800000005 | Tenant. Sees no Society accounts until the committee turns them on |
 | 9800000102 | A Palm Court neighbour. Works once the society is open; choose them for the committee to confirm the UPI ID |
@@ -46,6 +46,8 @@ The message code is always 123456.
 - **Safety:** the same committee sign-in starts with one fire extinguisher past its date and one close to it.
 - **Something is broken:** report it as 9800000001, answer it as 9800000002 under Broken things, then sign back in to see the answer.
 - **Who came to my home:** as 9800000001 answer the visitor at the gate, then open it from the home page.
+- **A delivery or cab is coming:** as 9800000001 open I am expecting someone. On made-up data the gate only knows C-204's: as 9800000003 log a Swiggy delivery for C-204 and the answer is there at once.
+- **Messages about daily help:** as 9800000001 open Daily help, then Lakshmi. Real messages need the online app on a phone.
 - **Notices:** write one as 9800000002 under Committee work, then see it on the home page as 9800000001.
 - **Accounts for tenants:** sign in as 9800000005 and see that Society accounts is missing. Turn it on as 9800000002 under Committee work, App settings, then sign in as 9800000005 again.
 - **Moving in:** as 9800000002 open Committee work, People, Add a person. Put them in A-301, which owes ₹5,000, with any 10-digit number not used here. Sign in with that number to see what a new resident sees.

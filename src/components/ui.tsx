@@ -79,12 +79,16 @@ export function Problem({ children }: { children: string }) {
   ) : null;
 }
 
-type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'other' | 'light'; big?: boolean };
+/** `icon` stands beside the words, never instead of them. */
+type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'other' | 'light'; big?: boolean; icon?: 'tick' | 'cross' | 'parcel' };
 
-export function Button({ label, onPress, kind = 'main', big }: ButtonProps) {
+const iconColors = { tick: colors.green, cross: colors.clay, parcel: colors.ink } as const;
+
+export function Button({ label, onPress, kind = 'main', big, icon }: ButtonProps) {
   const main = kind === 'main';
   return (
     <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.button, styles[kind], big && styles.big, pressed && styles.pressed]}>
+      {icon && <Icon name={icon} color={main ? colors.white : iconColors[icon]} size={30} />}
       <Text style={[styles.buttonText, main && { color: colors.white, fontFamily: fonts.strong }, big && { fontSize: 25, lineHeight: 32 }]}>{label}</Text>
     </Pressable>
   );
@@ -227,12 +231,12 @@ const styles = StyleSheet.create({
   heading: { fontFamily: fonts.heading, fontSize: 34, lineHeight: 44, color: colors.ink },
   body: { fontFamily: fonts.body, fontSize: 20, lineHeight: 29, color: colors.muted },
   problem: { fontFamily: fonts.strong, fontSize: 20, lineHeight: 29, color: colors.clay },
-  button: { minHeight: 66, borderRadius: 16, paddingHorizontal: 18, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 66, borderRadius: 16, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'center' },
   main: { backgroundColor: colors.green },
   light: { backgroundColor: colors.white },
   other: { borderWidth: 1.5, borderColor: colors.border },
   big: { minHeight: 78 },
-  buttonText: { fontFamily: fonts.medium, fontSize: 22, lineHeight: 29, color: colors.ink, textAlign: 'center' },
+  buttonText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 22, lineHeight: 29, color: colors.ink, textAlign: 'center' },
   pressed: { opacity: 0.7 },
   back: { alignSelf: 'flex-start', minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: -8, paddingRight: 16 },
   backText: { fontFamily: fonts.medium, fontSize: 20, lineHeight: 28, color: colors.ink },

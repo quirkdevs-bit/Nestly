@@ -1,17 +1,41 @@
-import { localIso } from '@/i18n/translate';
+import { isToday, localIso, type Phrase } from '@/i18n/translate';
 
-import { getFlatReply } from './sample';
-import type { FlatAnswer, Parcel, Visit, Visitor, VisitorAnswer } from './types';
+import { getFlatReply, getToldAnswer } from './sample';
+import type { Company, Expected, FlatAnswer, HelperKind, Parcel, Reason, Visit, Visitor, VisitorAnswer, Why } from './types';
+
+/** The server has the same list (`private.is_company`). */
+export const companies = ['Amazon', 'Flipkart', 'Meesho', 'Swiggy', 'Zomato', 'Blinkit', 'Courier or post'] as const satisfies readonly Company[];
+
+type Say = (phrase: Phrase, ...values: string[]) => string;
+
+/** Why someone came, with the company or the cab's number when it is known. */
+export const whyOf = (t: Say, { reason, company, plate }: Omit<Why, 'reason'> & { reason: Reason | HelperKind }) =>
+  company ? t('Delivery: {0}', t(company)) : plate ? t('Cab, number ending {0}', plate) : t(reason);
+
+/** Who stands at the gate and why, in one line. */
+export const whoAndWhy = (t: Say, visitor: Why & { name: string }) => (visitor.reason === 'Repair' ? t('{0}, for a repair', visitor.name) : t('{0}, {1}', visitor.name, whyOf(t, visitor)));
+
+export const expectedName = (t: Say, { company, plate }: Expected) => (company ? t(company) : t('Cab, number ending {0}', plate!));
+
+export const expectedToday = (all: Expected[]) => all.filter((e) => isToday(e.madeAt));
+
+/** Asking twice for the same one changes what the guard should do, and never lets in two. */
+export function addExpected(all: Expected[], wanted: Omit<Expected, 'id' | 'madeAt'>): { all: Expected[]; id: string } {
+  const same = expectedToday(all).find((e) => e.company === wanted.company && e.plate === wanted.plate);
+  const id = same?.id ?? `x${Date.now()}`;
+  return { id, all: [{ ...wanted, id, madeAt: localIso(Date.now()) }, ...all.filter((e) => e !== same)] };
+}
 
 /** How long the guard waits for the app before phoning the flat. */
 export const WAIT_SECONDS = 60;
 
-type Details = Pick<Visit, 'flat' | 'reason' | 'name' | 'phone' | 'guardId'>;
+type Details = Pick<Visit, 'flat' | 'reason' | 'company' | 'plate' | 'name' | 'phone' | 'guardId'>;
 
-/** A new visit. A guest whose code was accepted is already allowed in; anyone else waits for the flat. */
+/** A new visit. A guest whose code was accepted, and what the flat said it expects, has its answer; anyone else waits for the flat. */
 export function newVisit(visits: Visit[], details: Details, code: string | null = null): Visit {
   const now = Date.now();
-  return { ...details, id: `v${visits.length + 1}`, code, askedAt: now, answer: code ? { result: 'in', how: 'code', at: now } : null, done: false, leftAt: null };
+  const told = !code && getToldAnswer(visits, details);
+  return { ...details, id: `v${visits.length + 1}`, code, askedAt: now, answer: code ? { result: 'in', how: 'code', at: now } : told ? { result: told, how: 'told', at: now } : null, done: false, leftAt: null };
 }
 
 /** The first answer stands: what is already recorded, or else what the flat has said in the app. */
@@ -55,4 +79,4 @@ export const keptParcels = (visits: Visit[]) =>
 /** What to tell the guard. */
 export const orders = { in: 'Let them in', out: 'Do not let in', gate: 'Keep the parcel', none: 'Do not let in' } as const satisfies Record<FlatAnswer['result'], string>;
 
-export const newParcel = ({ id, name }: Visitor): Parcel => ({ id, name, at: localIso(Date.now()) });
+export const newParcel = ({ id, name, company }: Visitor): Parcel => ({ id, name, company, at: localIso(Date.now()) });

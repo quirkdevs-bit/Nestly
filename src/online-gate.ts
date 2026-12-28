@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { alertFlat, answerByPhone, endShift, loadVisits, logVisit, newEntry, numberToCall, recordExit, startShift, takeGuestCode } from '@/data/online-gate';
+import { alertFlat, alertHelper, answerByPhone, endShift, loadVisits, logVisit, newEntry, numberToCall, recordExit, startShift, takeGuestCode } from '@/data/online-gate';
 import { helperCame, helperLeft, loadGateHelpers, undoCame } from '@/data/online-helpers';
 import type { Gate, GateHelper, GateWork, Visit } from '@/data/types';
 
@@ -10,6 +10,8 @@ const ASKING_MS = 3000;
 const QUIET_MS = 15_000;
 /** A flat adds a helper now and then, and the other gate may have let one in. */
 const HELPERS_MS = 60_000;
+/** Before a home is told that a helper came or left, so that a guard who tapped the wrong name can take it back. */
+const UNDO_MS = 10_000;
 
 /** A guard's work on a gate phone that talks to the server. The guard's PIN is asked for again after a restart. */
 export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>): GateWork & { guardId: string | null; leaveGate: () => void } {
@@ -105,6 +107,8 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
         asked.current++;
         askedHere.current.set(id, askedAt);
         setVisits((all) => [...all.filter((v) => v.id !== id), { ...details, id, guardId, code: null, askedAt, answer: null, done: false, leftAt: null }]);
+        // The flat may have said beforehand what to do with it.
+        if (details.company || details.plate) await read(guardId);
         return id;
       },
       numberToCall,
@@ -142,6 +146,7 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
       readHelpers,
       helperCame: async (helperId) => {
         const result = await helperCame(newEntry(), helperId);
+        if (typeof result === 'object' && helpers?.find((h) => h.helperId === helperId)?.tell) setTimeout(() => alertHelper(result.id), UNDO_MS);
         if (result !== 'away') await readHelpers();
         return result;
       },
@@ -152,6 +157,7 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
       },
       helperLeft: async (id, left) => {
         const saved = await helperLeft(id, left);
+        if (saved && left && helpers?.find((h) => h.inside?.visit === id)?.tell) setTimeout(() => alertHelper(id), UNDO_MS);
         await readHelpers();
         return saved;
       },

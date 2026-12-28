@@ -8,6 +8,7 @@ import { BackButton, Body, Button, Heading, Screen } from '@/components/ui';
 import { arrivalDays } from '@/data/arrivals';
 import { helperKinds } from '@/data/helpers';
 import type { Arrival } from '@/data/types';
+import { whyOf } from '@/data/visits';
 import { goBack } from '@/go-back';
 import { useLanguage } from '@/i18n/language';
 import { addDays, todayIso } from '@/i18n/translate';
@@ -54,7 +55,7 @@ function WhoCame({ flat }: { flat: string }) {
           <Heading style={styles.date}>{dayName(date)}</Heading>
           {those.map((a) => (
             <View key={a.id} style={styles.row}>
-              <Text style={styles.name}>{t('{0}, {1}', a.name, t(a.why))}</Text>
+              <Text style={styles.name}>{t('{0}, {1}', a.name, whyOf(t, { ...a, reason: a.why }))}</Text>
               <Body>{when(a)}</Body>
               {!!note(a) && <Body>{note(a)}</Body>}
             </View>

@@ -27,8 +27,8 @@ export function sampleArrivals(person: Person, answered: Answered | null): Arriv
   const past: Arrival[] = [
     { id: 'a1', name: 'Nilima', why: 'Guest', came: on(1, '18:10'), left: on(1, '21:40'), answer: 'in' },
     { id: 'a2', name: 'Jatin', why: 'Repair', came: on(1, '15:32'), left: null, answer: 'out' },
-    { id: 'a3', name: 'Ajoy', why: 'Delivery', came: on(2, '13:02'), left: null, answer: 'gate' },
-    { id: 'a4', name: 'Bipul', why: 'Cab', came: on(4, '06:15'), left: on(4, '06:25'), answer: 'in' },
+    { id: 'a3', name: 'Ajoy', why: 'Delivery', company: 'Amazon', came: on(2, '13:02'), left: null, answer: 'gate' },
+    { id: 'a4', name: 'Bipul', why: 'Cab', plate: '4821', came: on(4, '06:15'), left: on(4, '06:25'), answer: 'in' },
     { id: 'a5', name: 'Ajoy', why: 'Delivery', came: on(9, '11:20'), left: null, answer: 'none' },
   ];
   if (!answered) return past;

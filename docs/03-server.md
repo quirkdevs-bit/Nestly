@@ -45,12 +45,18 @@ It opens at http://localhost:8082. Use 9800000001 (Sarah), 9800000002 (Anita) or
   - An entry ends when the flat takes them off, or when nobody who lived in the flat when it was added still does. New people in a flat start with an empty list.
   - The times are the gate's. Someone who works for two flats shows the same times to both, and the screen says so.
   - A guard who forgets an exit doesn't block the next day: after 16 hours the person no longer counts as inside. A wrong tap can be undone for an hour. A flat sees 90 days at most.
-  - Not built: an alert when they arrive, days off, wages, and blocking someone for the whole society. The helper has no say in the app, so the flat is told to ask them first. Tell the lawyer, and put it in the privacy notice.
+  - **Messages when they come and leave** (`20261228140000_who_is_coming.sql`, on the project since 28 December 2026): each home turns them on for each person (`helper_homes.tell`), off at the start. The gate phone asks for the message 10 seconds after the tap, so that Undo is in time. A gate phone that is closed within those seconds sends none.
+  - Not built: days off, wages, and blocking someone for the whole society. The helper has no say in the app, so the flat is told to ask them first. Tell the lawyer, and put it in the privacy notice.
 - **Parcels** (`20261227150000_parcels.sql`, on the project since 27 December 2026): for a delivery the flat can also answer "Leave it at the gate", in the app or when the guard calls. The delivery person doesn't go in, and the guard keeps the parcel.
   - There is no new table: the visit's answer is `gate`, and its `left_at` is when the parcel was collected. The guard sees it under "Parcels to collect" (`src/app/gate.tsx`), however old, until it is ticked off. The flat sees it on its home and under `src/app/parcels.tsx`, for 90 days at most.
   - The guard ticks it off, or the flat taps "I have it" if the guard forgot. Either can be undone for an hour.
   - An older copy of the app on a gate phone shows this answer as "Do not let in", so update gate phones first.
   - Not built: a photo or number of the parcel, a reminder for one that stays, and an alert when it arrives after a phone call.
+- **Who is coming** (`20261228140000_who_is_coming.sql`, on the project since 28 December 2026): the guard adds the company of a delivery or the last 4 digits of a cab's number (`visits.company`, `visits.plate`), and a home can say beforehand what to do with one (`src/app/coming-*.tsx`, `expected_visits`).
+  - `log_visit` looks for one that fits the flat, the day and the company or number, and answers at once with `answered_how = 'told'`. Each is used once. It counts only while the person who said it still lives there.
+  - The gate can't read `expected_visits`, and neither can the committee, not even in the record of changes. So a guard can't tell someone at the gate which name to give. But a company is not proof: anyone can say "Amazon". The home is told by an alert each time, and the page says that the guard won't ask.
+  - A home can add 20 a day. The same company or number again changes the answer instead.
+  - An older copy of the app still works, without the new questions.
 - **Privacy page** (`20261227170000_consent.sql`, on the project since 27 December 2026): after signing in, nothing opens until the person agrees (`src/app/consent.tsx`). Guards agree one by one, after their secret number. The text is in `src/data/privacy.ts` and docs/04-privacy.md.
   - `consents` keeps who, which version, the language and when. A row can be closed, never changed or removed, not even with the master key.
   - A change of wording needs a higher `PRIVACY_VERSION`; a test fails until it has one. Everyone is then asked again.
@@ -143,12 +149,16 @@ The app needs only the project's address and its **publishable** key. The **secr
 
 Online since 26 December 2026; all six steps below are done. Tried on the virtual Android phone: an alert arrived within seconds with Nestly closed, in English and Hindi, a tap opened the visitor, and nothing arrived after signing out. On 27 December notice alerts were tried there too: with Nestly closed and open, and next to a visitor's alert. A bill's alert has only been tested on this computer. Not yet tried on a real phone.
 
+**If no alerts go out,** look for `FIREBASE_KEY is not set` in the server's log: `npx supabase@3.8.0 logs --remote --service functions`. It happened on 28 December 2026, when the key had been replaced by an empty value. Steps 3 and 4 below put it back.
+
 When a guard saves a visitor, the gate phone calls `supabase/functions/alert`. It checks that the caller can see that visit, asks the database for the phones of the people living in the flat, and sends each an alert through Google's Firebase in that phone's language.
 
 - A visitor's alert goes once, within 2 minutes, and never after an answer.
 - **Bills and notices** (`20261227130000_news_alerts.sql`, on the project since 27 December 2026): the committee phone calls the same sender after sending. Everyone in the society is told, owners who live elsewhere too, but not the sender. A bill's alert goes only to flats that owe something. Each notice, and each month's bills, is told once and only within an hour of sending. If the committee phone loses the internet right after sending, no alert goes; the bill or notice is still on every home screen.
 - A bill's alert has no amount and a notice's alert has no words from it: others may see the phone, and a notice can be taken down. A tap opens home for a bill, and Notices for a notice. Opening Nestly takes both out of the phone's tray.
-- The phone's own settings show two kinds, "Visitors at the gate" and "Bills and notices", and each can be turned off there.
+- **Daily help** (on the project since 28 December 2026): a third kind, only for homes that asked for it. It says that the person has come in or left, once each. A tap opens home.
+- A delivery or cab that the home said was coming sends an alert too, saying what the guard does.
+- The phone's own settings show three kinds, "Visitors at the gate", "Bills and notices" and "Daily help", and each can be turned off there.
 - A tap opens the visitor who has waited longest. If two wait at once, that may not be the one in the alert.
 - If an alert fails, nothing else changes: the guard calls the flat after 60 seconds.
 - Phones are kept in `private.alert_phones`, which no app user can read. Signing out, moving out or a new number removes them. A person keeps their newest 5 phones.
@@ -161,10 +171,10 @@ Steps 1 to 4 are for a person, about once:
 1. At https://console.firebase.google.com create a project. Google Analytics is not needed. The free plan covers alerts and needs no card.
 2. In the project, add an Android app with the package name `com.nestly.app`. Download `google-services.json` and put it in this folder. Skip the other steps the page shows. Git ignores the file.
 3. Open Project settings, Service accounts, and choose Generate new private key. This file is a secret: leave it in Downloads, and never put it in this folder or a chat.
-4. Give the key to the server. Put the file's real name in place of `KEY-FILE`, then delete the file. If the key ever leaks, delete it in the same place in Firebase, make a new one and repeat this step.
+4. Give the key to the server. Put the file's real name in place of `KEY-FILE`, then delete the file. The command sends nothing if it can't find the file; without that check it would replace a working key with an empty one. If the key ever leaks, delete it in the same place in Firebase, make a new one and repeat this step.
 
    ```bash
-   npx supabase@3.8.0 secrets set FIREBASE_KEY="$(base64 -i ~/Downloads/KEY-FILE.json)"
+   test -s ~/Downloads/KEY-FILE.json && npx supabase@3.8.0 secrets set FIREBASE_KEY="$(base64 -i ~/Downloads/KEY-FILE.json)"
    ```
 
 5. Send the database file, then the sender. Repeat the second command after changing the sender or its words.

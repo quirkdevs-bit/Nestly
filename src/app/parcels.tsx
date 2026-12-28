@@ -37,7 +37,7 @@ export default function ParcelsScreen() {
       {last && <UndoBar text={t('Collected: {0}', last.name)} onUndo={collect(last, false)} />}
       <View>
         {parcels.map((parcel) => (
-          <PersonRow key={parcel.id} title={t('Brought by {0}', parcel.name)} detail={when(parcel.at)} action={t('I have it')} spoken={t('I have the parcel {0} brought', parcel.name)} onPress={collect(parcel, true)} />
+          <PersonRow key={parcel.id} title={t('Brought by {0}', parcel.name)} detail={parcel.company ? t('{0}, {1}', t(parcel.company), when(parcel.at)) : when(parcel.at)} action={t('I have it')} spoken={t('I have the parcel {0} brought', parcel.name)} onPress={collect(parcel, true)} />
         ))}
       </View>
     </Screen>

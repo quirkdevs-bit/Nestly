@@ -15,13 +15,13 @@ export default function VisitPhoneScreen() {
   const [phone, setPhone] = useState('');
   const [problem, setProblem] = useState('');
   const once = useOnce(); // A double tap must not ask the flat twice.
-  const { flat, reason, name } = draft;
+  const { flat, reason, company, plate, name } = draft;
   if (!guard || !flat || !reason || !name) return <Redirect href="/gate" />;
 
   const send = once(async () => {
     if (busy) return;
     setBusy(true);
-    const id = await gateWork.askFlat(entry, { flat, reason, name, phone });
+    const id = await gateWork.askFlat(entry, { flat, reason, company, plate, name, phone });
     setBusy(false);
     if (!id) return setProblem(t('Nestly can’t be reached. Check the internet and try again.'));
     // Leaves only the gate behind this, so Back can't return to the questions and ask again.

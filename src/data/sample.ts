@@ -46,7 +46,7 @@ const unpaid = {
 };
 const unpaidFlats = Object.entries(unpaid).flatMap(([block, flats]) => flats.map((n) => `${block}-${n}`));
 
-const visitors: Visitor[] = [{ id: 'v1', name: 'Arun', reason: 'Repair', flat: 'B-402', guardName: 'Ramesh' }, { id: 'v2', name: 'Ajoy', reason: 'Delivery', flat: 'B-104', guardName: 'Ramesh' }];
+const visitors: Visitor[] = [{ id: 'v1', name: 'Arun', reason: 'Repair', flat: 'B-402', guardName: 'Ramesh' }, { id: 'v2', name: 'Ajoy', reason: 'Delivery', company: 'Amazon', flat: 'B-104', guardName: 'Ramesh' }];
 
 const receipts: Receipt[] = [
   { flat: 'B-402', month: '2026-11', amount: MONTHLY, earlier: 0, paidBy: 'Sarah', paidOn: '2026-11-04', number: 'GV-2026-1183' },
@@ -262,6 +262,19 @@ export function getFlatReply({ flat, reason, askedAt }: Visit, now: number): Fla
   if (now < at || flat.startsWith('C')) return null;
   return { result: flat.startsWith('A') ? 'in' : reason === 'Delivery' ? 'gate' : 'out', how: 'app', at };
 }
+
+/** What the made-up C-204 expects today. Each works once. */
+const toldByFlat = [
+  { flat: 'C-204', company: 'Swiggy', plate: null, answer: 'in' },
+  { flat: 'C-204', company: 'Amazon', plate: null, answer: 'gate' },
+  { flat: 'C-204', company: null, plate: '4821', answer: 'in' },
+] as const;
+
+export const getToldAnswer = (visits: Visit[], { flat, company, plate }: Pick<Visit, 'flat' | 'company' | 'plate'>) => {
+  const fits = (told: (typeof toldByFlat)[number], v: Pick<Visit, 'flat' | 'company' | 'plate'>) => told.flat === v.flat && (told.company ? told.company === v.company : told.plate === v.plate);
+  const told = toldByFlat.find((each) => fits(each, { flat, company, plate }));
+  return told && !visits.some((v) => v.answer?.how === 'told' && fits(told, v)) ? told.answer : null;
+};
 
 const guestCodes = [
   { code: '482913', name: 'Nilima', flat: 'B-402', forToday: true },

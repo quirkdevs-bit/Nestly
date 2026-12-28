@@ -88,6 +88,21 @@ jest.mock('@/server', () => {
         const visit = visits.find((v) => v.id === a.p_visit);
         const at = new Date().toISOString();
         const says = (data: unknown) => ({ data, error: null });
+        const toldAnswer = ({ p_company, p_plate }: Record<string, unknown>) => {
+          const told = state.tables.expected_visits.find((e) => !e.used_at && !e.cancelled_at && ((p_company && e.company === p_company) || (p_plate && e.plate === p_plate)));
+          if (told) told.used_at = at;
+          return { answer: told?.answer ?? null, answered_how: told ? 'told' : null, answered_at: told ? at : null };
+        };
+        if (name === 'expect_visit') {
+          state.tables.expected_visits.push({ id: `x${state.tables.expected_visits.length}`, flat_id: a.p_flat, reason: a.p_reason, company: a.p_company, plate: a.p_plate, answer: a.p_answer, day: new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10), made_at: at });
+          return says(`x${state.tables.expected_visits.length - 1}`);
+        }
+        if (name === 'cancel_expected') {
+          const row = state.tables.expected_visits.find((e) => e.id === a.p_id)!;
+          if (row.used_at || row.cancelled_at) return { data: null, error: { message: 'too_late' } };
+          row.cancelled_at = at;
+        }
+        if (name === 'set_helper_tell') state.tables.helper_homes.find((h) => h.id === a.p_home)!.tell = a.p_on;
         if (name === 'start_shift') {
           if (!state.tables.guards.some((g) => g.id === a.p_guard)) return { data: null, error: { message: 'not_allowed' } };
           if ((a.p_pin as string) !== '1234') return says('wrong');
@@ -95,7 +110,7 @@ jest.mock('@/server', () => {
           return says('ok');
         }
         if (name === 'log_visit') {
-          if (!visits.some((v) => v.phone_entry === a.p_entry)) visits.push({ id: `v${visits.length + 1}`, phone_entry: a.p_entry, flat_id: a.p_flat, flats: { name: 'B-402' }, name: a.p_name, phone: a.p_phone, reason: a.p_reason, code_id: null, logged_at: at, answer: null, answered_how: null, answered_at: null, left_at: null });
+          if (!visits.some((v) => v.phone_entry === a.p_entry)) visits.push({ id: `v${visits.length + 1}`, phone_entry: a.p_entry, flat_id: a.p_flat, flats: { name: 'B-402' }, name: a.p_name, phone: a.p_phone, reason: a.p_reason, company: a.p_company, plate: a.p_plate, code_id: null, logged_at: at, left_at: null, ...toldAnswer(a) });
           return says(visits.find((v) => v.phone_entry === a.p_entry)!.id);
         }
         if (name === 'answer_visit' && visit) {
@@ -354,6 +369,7 @@ beforeEach(() => {
     waits: null,
     tables: {
       visits: [],
+      expected_visits: [],
       emergency_contacts: [],
       consents: [...['x1', 'x2', 'x3', 'x4', 'x9'].map((id) => ({ person_id: id, guard_id: null })), ...['u1', 'u2'].map((id) => ({ person_id: null, guard_id: id }))].map((who) => ({ ...who, version: PRIVACY_VERSION, agreed_at: '2026-12-01T05:00:00+00:00', withdrawn_at: null })),
       helper_homes: [],
@@ -793,6 +809,7 @@ describe('the gate', () => {
     await type('402');
     await tap('Next');
     await tap('Delivery');
+    await tap('Amazon');
     await fireEvent.changeText(screen.getByLabelText('Name'), 'Arun');
     await tap('Next');
     await type('9812345678');
@@ -827,6 +844,16 @@ describe('the gate', () => {
     await pass(16_000); // The list is read again without them.
     await tap('Undo');
     expect(screen.getByText('Inside now: 1')).toBeTruthy();
+  });
+
+  test('what the flat said beforehand is there at once, and the home is told', async () => {
+    state.tables.expected_visits = [{ id: 'x', flat_id: 'f1', reason: 'Delivery', company: 'Amazon', plate: null, answer: 'gate' }];
+    await startShift();
+    await askFlat();
+    expect(sentTo('log_visit')).toEqual([expect.objectContaining({ p_reason: 'Delivery', p_company: 'Amazon', p_plate: null })]);
+    expect(screen.getByText('Keep the parcel')).toBeTruthy();
+    expect(screen.getByText('The flat said this before they came.')).toBeTruthy();
+    expect(sentTo('alert')).toEqual([{ visit: 'v1' }]);
   });
 
   test('made-up answers never reach a real gate', async () => {
@@ -1126,6 +1153,7 @@ describe('at home', () => {
   test('a guest code is made by the server and kept on this phone until it is used', async () => {
     await signIn('9800000001');
     await tap('I am expecting someone');
+    await tap('Guest');
     await fireEvent.changeText(screen.getByLabelText('Their name'), 'Nilima');
     await tap('Make a gate code');
     expect(screen.getByText('482 913')).toBeTruthy();
@@ -1136,10 +1164,37 @@ describe('at home', () => {
     expect(screen.queryByText('Nilima')).toBeNull();
   });
 
+  test('a delivery is expected, and goes from the home once it has come', async () => {
+    await signIn('9800000001');
+    await tap('I am expecting someone');
+    await tap('Delivery');
+    await tap('Amazon');
+    state.down = true;
+    await tap('Let them come to my door');
+    expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+    state.down = false;
+    await later();
+    state.refuse = { expect_visit: 'too_many' };
+    await tap('Let them come to my door');
+    expect(screen.getByText('That is 20 for today. You can add more tomorrow.')).toBeTruthy();
+    state.refuse = {};
+    await later();
+    await tap('Let them come to my door');
+    expect(sentTo('expect_visit').at(-1)).toEqual({ p_flat: 'f1', p_reason: 'Delivery', p_company: 'Amazon', p_plate: null, p_answer: 'in' });
+    expect(screen.getByText('The guard will let them in without asking you.')).toBeTruthy();
+    state.tables.expected_visits[0].used_at = 'now';
+    await later();
+    await tap('It is not coming');
+    expect(screen.getByText('It has already come, or was taken off.')).toBeTruthy();
+    expect(screen).toHavePathname('/home');
+    expect(screen.queryByText('Amazon')).toBeNull();
+  });
+
   test('a guest code can be cancelled, unless the guest has come in', async () => {
     await signIn('9800000001');
     const make = async () => {
       await tap('I am expecting someone');
+      await tap('Guest');
       await fireEvent.changeText(screen.getByLabelText('Their name'), 'Nilima');
       await tap('Make a gate code');
       await later();
@@ -1177,6 +1232,7 @@ describe('at home', () => {
     expect(words()).not.toContain('phone=');
     await act(async () => router.dismissTo('/home'));
     await tap('I am expecting someone');
+    await tap('Guest');
     await fireEvent.changeText(screen.getByLabelText('Their name'), 'Nilima & Co');
     await tap('Make a gate code');
     await tap('Send it on WhatsApp');
@@ -2084,6 +2140,47 @@ test('daily help at the gate: one tap in, one tap out, and nothing changes witho
   await tap('Record that Lakshmi has left');
   expect(state.tables.helper_visits[0].left_at).toBeTruthy();
   expect(screen.getByText('No flat has added anyone yet. Residents do this in their own app.')).toBeTruthy();
+});
+
+test('daily help: a home that asked is told, a moment later so that a wrong tap can be taken back', async () => {
+  const home = (id: string, helper_id: string, name: string, tell: boolean) => ({ id, helper_id, flat_id: 'f1', name, kind: 'Cook', tell, ended_at: null, helpers: { phone: '9800000302' }, flats: { name: 'B-402' } });
+  state.tables.helper_homes = [home('h1', 'a', 'Lakshmi', true), home('h2', 'b', 'Jonali', false)];
+  const told = () => state.calls.filter(([name]) => name === 'alert').map(([, args]) => args);
+  const wait = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+  await signIn('9800000003');
+  await tap('Ramesh');
+  await type('1234');
+  await tap('Start my shift');
+  await later();
+  await tap('Daily help');
+  await tap('Record that Jonali has come'); // Their home did not ask.
+  await wait(11_000);
+  expect(told()).toEqual([]);
+  await tap('Record that Lakshmi has come');
+  expect(told()).toEqual([]);
+  await wait(11_000);
+  expect(told()).toEqual([{ helper: 'hv1' }]);
+  await tap('Record that Lakshmi has left');
+  await wait(11_000);
+  expect(told()).toEqual([{ helper: 'hv1' }, { helper: 'hv1' }]);
+});
+
+test('daily help: messages are turned on by the home, and a tapped one opens home', async () => {
+  state.tables.helper_homes = [{ id: 'h1', helper_id: 'a', flat_id: 'f1', name: 'Lakshmi', kind: 'Cook', tell: false, ended_at: null, helpers: { phone: '9800000302' }, flats: { name: 'B-402' } }];
+  await signIn('9800000001');
+  await fireEvent.press(screen.getByText('Daily help'));
+  await fireEvent.press(screen.getByText('Lakshmi'));
+  await act(async () => {});
+  state.down = true;
+  await tap('Yes, tell us');
+  expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+  state.down = false;
+  await later();
+  await tap('Yes, tell us');
+  expect(state.calls).toContainEqual(['set_helper_tell', { p_home: 'h1', p_on: true }]);
+  expect(button('Stop these messages')).toBeTruthy();
+  await act(async () => phone.onTap('help'));
+  expect(screen).toHavePathname('/home');
 });
 
 test('emergency: the numbers ring, also when the app opens without internet, and signing out forgets them', async () => {

@@ -629,7 +629,7 @@ test('the privacy page: a change of wording needs a new version, so that everyon
   const text = JSON.stringify(privacyPage);
   const print = [...text].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 1_000_000_007, 7);
   // Changed the page? Raise PRIVACY_VERSION, add the new text to docs/04-privacy.md, and write both numbers here.
-  expect([PRIVACY_VERSION, print]).toEqual([1, 706559689]);
+  expect([PRIVACY_VERSION, print]).toEqual([2, 234927442]);
 });
 
 test('the privacy page: who agreed, to which page, and who stopped', () => {

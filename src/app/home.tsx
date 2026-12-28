@@ -9,6 +9,7 @@ import { Body, Heading, LanguageButton, ListRow, NowCard, Screen } from '@/compo
 import { comingBookings, isOwnBooking } from '@/data/hall';
 import { startOf, unreadNotices } from '@/data/notices';
 import { ownProblems, problemTitles, stateOf } from '@/data/problems';
+import { expectedName, expectedToday, whoAndWhy } from '@/data/visits';
 import { useLanguage } from '@/i18n/language';
 import { formatRupees, greeting, isToday, todayIso } from '@/i18n/translate';
 import { useSession } from '@/session';
@@ -16,7 +17,7 @@ import { useCall } from '@/use-call';
 
 export default function HomeScreen() {
   const { t, day } = useLanguage();
-  const { person, access, guests, parcels, helpers, payment, home, societyName, receipt, extras, alerts } = useSession();
+  const { person, access, guests, expected: others, parcels, helpers, payment, home, societyName, receipt, extras, alerts } = useSession();
   const call = useCall();
   if (!person || !home) return null;
 
@@ -24,7 +25,7 @@ export default function HomeScreen() {
   const waiting = visitor;
   const atHome = !person.livesElsewhere;
   const pay = () => router.push('/pay');
-  const expected = guests.filter((g) => isToday(g.madeAt));
+  const expected = [...guests.filter((g) => isToday(g.madeAt)).map((g) => g.name), ...expectedToday(others).map((e) => expectedName(t, e))];
   const cameToday = helpers.filter((h) => h.cameToday);
   const hall = comingBookings(extras, todayIso()).find((b) => isOwnBooking(person, b) && b.state !== 'cancelled');
   const problems = ownProblems(extras, person);
@@ -41,7 +42,7 @@ export default function HomeScreen() {
 
   // Only one thing is asked at a time: a person at the gate comes before money.
   const now = waiting ? (
-    <NowCard title={t('Someone is at the gate')} detail={waiting.reason === 'Repair' ? t('{0}, for a repair', waiting.name) : t('{0}, {1}', waiting.name, t(waiting.reason))} action={t('See who it is')} onPress={() => router.push('/visitor')} />
+    <NowCard title={t('Someone is at the gate')} detail={whoAndWhy(t, waiting)} action={t('See who it is')} onPress={() => router.push('/visitor')} />
   ) : due && payment === 'opened' ? (
     // They left the payment app without answering. Asking to pay again could make them pay twice.
     <NowCard title={t('Did the payment go through?')} detail={t('Your payment app shows a tick when it does.')} action={t('Tell us')} onPress={pay} />
@@ -77,7 +78,7 @@ export default function HomeScreen() {
       </View>
       {now}
       <Tiles>
-        {atHome && <Tile icon="guest" label={t('I am expecting someone')} note={expected.map((g) => g.name).join(', ')} onPress={() => router.push(expected.length ? '/guests' : '/guest-name')} />}
+        {atHome && <Tile icon="guest" label={t('I am expecting someone')} note={expected.join(', ')} onPress={() => router.push(expected.length ? '/guests' : '/coming')} />}
         {atHome && <Tile icon="help" label={t('Daily help')} note={cameToday.length ? t('{0} came', cameToday.map((h) => h.name).join(', ')) : undefined} onPress={() => router.push(helpers.length ? '/helpers' : '/helper-kind')} />}
         {access.shared && <Tile icon="broken" label={t('Something is broken')} note={latest && t(ownStates[stateOf(latest)])} onPress={() => router.push(problems.length ? '/problems' : '/problem-kind')} />}
         <Tile icon="bill" label={t('Maintenance')} note={maintenance()} onPress={pay} />

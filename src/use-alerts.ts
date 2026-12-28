@@ -21,10 +21,11 @@ export function useAlerts(wanted: boolean, refresh: () => void): Alerts & { stop
   const use = canAlert && wanted;
   const visitors = t('Visitors at the gate');
   const news = t('Bills and notices');
+  const help = t('Daily help');
 
   const connect = useCallback(async (ask: boolean): Promise<'on' | 'off' | 'blocked' | 'away'> => {
     try {
-      await nameAlerts(visitors, news);
+      await nameAlerts(visitors, news, help);
       const allowed = await permission(ask);
       if (allowed !== 'on') return allowed;
       const found = await phoneAddress();
@@ -34,7 +35,7 @@ export function useAlerts(wanted: boolean, refresh: () => void): Alerts & { stop
     } catch {
       return 'away'; // Google can't be reached, or this phone has no Google services.
     }
-  }, [visitors, news, language]);
+  }, [visitors, news, help, language]);
 
   useEffect(() => {
     if (!use) return;

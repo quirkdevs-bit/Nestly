@@ -31,6 +31,13 @@ const visit = async (to = 'A-102', name = 'Arun') => call('gate', 'log_visit', `
 const helper = async (who, home = 'A-102', name = 'Lakshmi', phone = '9822222222') => call(who, 'add_helper', await flat(home), name, phone, 'House help');
 const helperId = (phone = '9822222222') => one('select id from public.helpers where phone = $1', [phone]);
 const helperCame = async (phone) => call('gate', 'helper_came', `00000000-0000-4000-9000-${String(++entry).padStart(12, '0')}`, await helperId(phone));
+const expect = async (who, reason, company, plate, answer, to = 'A-102') => call(who, 'expect_visit', await flat(to), reason, company, plate, answer);
+const log = async (reason, company, plate, to = 'A-102') => call('gate', 'log_visit', `00000000-0000-4000-8000-${String(++entry).padStart(12, '0')}`, await flat(to), 'Ajoy', '9811111111', reason, company, plate);
+/** As the part of the server that sends alerts. */
+const server = async (sql, params) => {
+  await w.db.exec('set local role service_role');
+  try { return (await w.db.query(sql, params)).rows; } finally { await w.db.exec('reset role'); }
+};
 async function expense(amount = 100000, day = '2026-12-05', file = 'one.jpg') {
   const photo = `${ids.green}/${file}`;
   await upload('farida', 'bills', photo);
@@ -51,6 +58,7 @@ async function fill() {
   await startShift();
   await visit();
   await call('rekha', 'make_guest_code', await flat('A-102'), 'Nilima');
+  await expect('rekha', 'Delivery', 'Amazon', null, 'in');
   await helper('rekha');
   await helperCame();
   await call('rekha', 'set_emergency_contact', 'Mina', '9833333333');
@@ -79,7 +87,7 @@ rule('1. Signed out: nothing can be read or called', async () => {
 rule('2. A resident reads only their own flat', async () => {
   await fill();
   const own = await flat('A-103');
-  for (const table of ['bills', 'payments', 'receipts', 'visits', 'guest_codes', 'problems', 'hall_bookings']) {
+  for (const table of ['bills', 'payments', 'receipts', 'visits', 'guest_codes', 'expected_visits', 'problems', 'hall_bookings']) {
     const rows = await as('tapan', `select flat_id from public.${table}`);
     assert.ok(rows.every((r) => r.flat_id === own), table);
   }
@@ -341,7 +349,7 @@ rule('17. Every table is closed, and every action is on purpose', async () => {
     assert.equal(f.anon, false, `${f.name} is closed to anyone signed out`);
     if (!f.name.startsWith('private.now')) assert.match(f.config ?? '', /search_path=/, `${f.name} fixes its search path`);
   }
-  assert.deepEqual(functions.filter((f) => f.nspname === 'public' && !f.signed_in).map((f) => f.name), ['hand_over_society(jsonb)', 'send_bills(date)', 'take_alerts(uuid)', 'drop_alert_phones(text[])', 'take_news_alerts(text,uuid)']);
+  assert.deepEqual(functions.filter((f) => f.nspname === 'public' && !f.signed_in).map((f) => f.name), ['hand_over_society(jsonb)', 'send_bills(date)', 'drop_alert_phones(text[])', 'take_news_alerts(text,uuid)', 'take_alerts(uuid)', 'take_helper_alerts(uuid)']);
   await root('create table public.forgotten (id int)');
   assert.equal(await one(`select has_table_privilege('authenticated', 'public.forgotten', 'select')`), false);
 });
@@ -843,10 +851,6 @@ rule('Alerts reach only those who live in the flat, once, and end with a move or
   const a102 = await flat('A-102');
   const token = (who) => `phone-of-${who}`.padEnd(30, '.');
   const save = (who, language = 'en') => call(who, 'save_alert_phone', token(who), language);
-  const server = async (sql, params) => {
-    await w.db.exec('set local role service_role');
-    try { return (await w.db.query(sql, params)).rows; } finally { await w.db.exec('reset role'); }
-  };
   const take = async (visit) => (await server('select token, language, name, reason from public.take_alerts($1)', [visit])).map((r) => r.token).sort();
   const log = (entry, to) => call('gate', 'log_visit', `00000000-0000-4000-8000-00000000000${entry}`, to, 'Arun', '9812345678', 'Delivery');
 
@@ -1198,6 +1202,7 @@ async function oldTimes() {
   const [{ code }] = [await call('rekha', 'make_guest_code', await flat('A-102'), 'Oldguest')].flat();
   await as('gate', 'select * from public.use_guest_code($1)', [code]);
   await call('rekha', 'make_guest_code', await flat('A-102'), 'Neverused');
+  await expect('rekha', 'Cab', null, '7391', 'in');
   await helper('rekha', 'A-102', 'Oldhelp', '9822222222');
   await helperCame('9822222222');
   await helper('rekha', 'A-102', 'Stillhelps', '9844444444');
@@ -1209,7 +1214,7 @@ async function oldTimes() {
   await call('farida', 'end_guard', w.guard);
   await call('farida', 'finish_checking');
 }
-const GOES = ['Oldvisitor', 'Oldguest', 'Neverused', 'Oldhelp', '9822222222', 'Leftbehind', '9855555555', 'Ramesh', '9811111111', people.tapan];
+const GOES = ['Oldvisitor', 'Oldguest', 'Neverused', 'Oldhelp', '9822222222', 'Leftbehind', '9855555555', 'Ramesh', '9811111111', '"7391"', people.tapan];
 
 rule('Erasing: nothing goes before its year is over', async () => {
   await oldTimes();
@@ -1229,11 +1234,11 @@ rule('Erasing: after a year it is gone everywhere, the record of changes and the
   const money = ['bills', 'payments', 'receipts', 'earlier_dues', 'society_settings', 'residences', 'people', 'flats', 'sign_ins', 'committee_members'];
   const rows = async () => Object.fromEntries(await Promise.all(money.map(async (t) => [t, await root(`select * from public.${t} order by 1`)])));
   const before = await rows();
-  const others = await one(`select count(*)::int from public.changes where record not in ('visits', 'helper_visits', 'helper_homes', 'helpers', 'guards')`);
+  const others = await one(`select count(*)::int from public.changes where record not in ('visits', 'expected_visits', 'helper_visits', 'helper_homes', 'helpers', 'guards')`);
   const dues = await call('farida', 'my_dues');
   await at('2027-12-12T03:00');
   const done = await erase();
-  assert.deepEqual([done.visits, done.guest_codes, done.helper_visits, done.helper_homes, done.helpers, done.guards, done.consents, done.credit_phones], [2, 2, 2, 2, 2, 1, 2, 1]);
+  assert.deepEqual([done.visits, done.guest_codes, done.expected_visits, done.helper_visits, done.helper_homes, done.helpers, done.guards, done.consents, done.credit_phones], [2, 2, 1, 2, 2, 2, 1, 2, 1]);
   const left = await everything();
   for (const word of GOES) assert.ok(!left.includes(word), `${word} is gone`);
 
@@ -1241,7 +1246,7 @@ rule('Erasing: after a year it is gone everywhere, the record of changes and the
   assert.ok(left.includes('Tapan'));
   assert.deepEqual(await call('farida', 'my_dues'), dues);
   assert.equal(await one('select count(*)::int from public.held_credits where phone is null and amount > 0'), 1); // Still owed.
-  assert.equal(await one(`select count(*)::int from public.changes where record not in ('visits', 'helper_visits', 'helper_homes', 'helpers', 'guards')`), others + 1); // The credit losing its number.
+  assert.equal(await one(`select count(*)::int from public.changes where record not in ('visits', 'expected_visits', 'helper_visits', 'helper_homes', 'helpers', 'guards')`), others + 1); // The credit losing its number.
   // Someone who still comes keeps their place, and those who live here their sign-in and their yes.
   assert.ok(left.includes('Stillhelps') && left.includes('9844444444'));
   assert.equal((await root(`select 1 from auth.users where phone = any ($1)`, [['farida', 'bimal', 'rekha', 'asha', 'gate'].map((p) => `91${people[p]}`)])).length, 5);
@@ -1288,4 +1293,107 @@ rule('Erasing: nobody can start it, and the record of changes opens for nothing 
     await refused(root(sql), /never_changes/);
     await w.db.exec('rollback to savepoint key');
   }
+});
+
+const answerTo = async (id) => (await root('select answer, answered_how from public.visits where id = $1', [id]))[0];
+
+rule('A delivery or cab that a home expects has its answer at once: today, once, and only when it fits', async () => {
+  await refused(expect('asha', 'Delivery', 'Amazon', null, 'in', 'A-103'), /not_allowed/); // Owns it, lives elsewhere.
+  await refused(expect('rekha', 'Delivery', 'Amazon', null, 'in', 'A-103'), /not_allowed/);
+  await refused(expect('gate', 'Delivery', 'Amazon', null, 'in'), /not_allowed/);
+  for (const wrong of [['Delivery', null, null, 'in'], ['Delivery', 'Anyone', null, 'in'], ['Delivery', 'Amazon', null, 'out'], ['Delivery', 'Amazon', '4821', 'in'], ['Cab', null, null, 'in'], ['Cab', null, '48', 'in'], ['Cab', null, '4821', 'gate'], ['Guest', null, null, 'in']])
+    await refused(expect('rekha', ...wrong));
+  const first = await expect('rekha', 'Delivery', 'Amazon', null, 'in');
+  assert.equal(await expect('bimal', 'Delivery', 'Amazon', null, 'gate'), first); // Never two for one.
+  await expect('rekha', 'Cab', null, '4821', 'in');
+  assert.deepEqual([await count('bimal', 'expected_visits'), await count('tapan', 'expected_visits'), await count('farida', 'expected_visits')], [2, 0, 0]);
+  assert.deepEqual(await as('farida', `select * from public.changes where record = 'expected_visits'`), []);
+
+  await startShift();
+  assert.equal(await count('gate', 'expected_visits'), 0);
+  const nothing = { answer: null, answered_how: null };
+  for (const other of [['Delivery', 'Flipkart', null], ['Delivery', null, null], ['Cab', null, '4822'], ['Cab', null, null], ['Delivery', 'Amazon', null, 'A-103']]) assert.deepEqual(await answerTo(await log(...other)), nothing);
+  const parcel = await log('Delivery', 'Amazon', null);
+  assert.deepEqual(await answerTo(parcel), { answer: 'gate', answered_how: 'told' });
+  assert.deepEqual(await answerTo(await log('Delivery', 'Amazon', null)), nothing); // Used.
+  await refused(call('rekha', 'cancel_expected', first), /too_late/);
+  const cab = await log('Cab', null, '4821');
+  assert.deepEqual(await answerTo(cab), { answer: 'in', answered_how: 'told' });
+  await call('gate', 'answer_by_phone', cab, 'out'); // The flat calls: a word given before can change.
+  assert.deepEqual(await answerTo(cab), { answer: 'out', answered_how: 'phone' });
+  await call('bimal', 'collect_parcel', parcel);
+  for (const wrong of [['Guest', 'Amazon', null], ['Delivery', 'Anyone', null], ['Cab', null, '48']]) await refused(log(...wrong));
+
+  const swiggy = await expect('rekha', 'Delivery', 'Swiggy', null, 'in');
+  await refused(call('tapan', 'cancel_expected', swiggy), /too_late/);
+  await call('bimal', 'cancel_expected', swiggy);
+  assert.deepEqual(await answerTo(await log('Delivery', 'Swiggy', null)), nothing);
+  await expect('rekha', 'Delivery', 'Zomato', null, 'in');
+  await expect('tapan', 'Delivery', 'Zomato', null, 'in', 'A-103');
+  await call('farida', 'end_person', await person('tapan'));
+  assert.deepEqual(await answerTo(await log('Delivery', 'Zomato', null, 'A-103')), nothing); // Said by someone who has gone.
+  await at('2026-12-11T09:00');
+  await startShift();
+  assert.deepEqual(await answerTo(await log('Delivery', 'Zomato', null)), nothing); // Yesterday's.
+  for (let i = 0; i < 20; i++) await expect('rekha', 'Cab', null, String(1000 + i), 'in');
+  await refused(expect('rekha', 'Cab', null, '2000', 'in'), /too_many/);
+});
+
+rule('A lost answer at the gate does not use up what a home expects', async () => {
+  await expect('rekha', 'Delivery', 'Amazon', null, 'in');
+  await startShift();
+  const same = ['00000000-0000-4000-8000-0000000000aa', await flat('A-102'), 'Ajoy', '9811111111', 'Delivery', 'Amazon', null];
+  const id = await call('gate', 'log_visit', ...same);
+  await expect('rekha', 'Delivery', 'Amazon', null, 'gate');
+  assert.equal(await call('gate', 'log_visit', ...same), id);
+  assert.equal((await answerTo(id)).answer, 'in');
+  assert.equal((await answerTo(await log('Delivery', 'Amazon', null))).answer, 'gate');
+  // An app from before this was asked sends neither.
+  assert.ok(await visit());
+});
+
+rule('A home is told when what it expected has come', async () => {
+  for (const who of ['rekha', 'tapan']) await call(who, 'save_alert_phone', `phone-of-${who}`.padEnd(30, '.'), 'en');
+  await expect('bimal', 'Delivery', 'Amazon', null, 'gate');
+  await startShift();
+  const id = await log('Delivery', 'Amazon', null);
+  const take = () => server('select name, reason, company, plate, answer from public.take_alerts($1)', [id]);
+  assert.deepEqual(await take(), [{ name: 'Ajoy', reason: 'Delivery', company: 'Amazon', plate: null, answer: 'gate' }]);
+  assert.deepEqual(await take(), []);
+});
+
+rule('Daily help: only the homes that asked are told when they come and go, once each', async () => {
+  for (const who of ['rekha', 'bimal', 'tapan', 'asha']) await call(who, 'save_alert_phone', `phone-of-${who}`.padEnd(30, '.'), 'en');
+  const home = await helper('rekha');
+  const other = await helper('tapan', 'A-103', 'Lakshmi di');
+  const take = async (id) => (await server('select token, name, gone from public.take_helper_alerts($1)', [id])).map((r) => [r.token.replace(/^phone-of-|\.+$/g, ''), r.name, r.gone]).sort();
+  await startShift();
+  const quiet = await helperCame();
+  assert.deepEqual(await take(quiet), []); // Off at the start.
+  await call('gate', 'helper_left', quiet, true);
+
+  await refused(call('tapan', 'set_helper_tell', home, true), /no_such_helper/);
+  await refused(call('asha', 'set_helper_tell', other, true), /no_such_helper/); // Lives elsewhere.
+  await refused(call('gate', 'set_helper_tell', home, true), /no_such_helper/);
+  await call('bimal', 'set_helper_tell', home, true);
+  const came = await helperCame();
+  for (const who of ['gate', 'rekha']) await refused(call(who, 'take_helper_alerts', came), /permission denied/);
+  assert.deepEqual(await take(came), [['bimal', 'Lakshmi', false], ['rekha', 'Lakshmi', false]]);
+  assert.deepEqual(await take(came), []);
+  await at('2026-12-10T12:00');
+  await call('gate', 'helper_left', came, true);
+  await call('gate', 'helper_left', came, false); // The wrong name.
+  assert.deepEqual(await take(came), []);
+  await call('gate', 'helper_left', came, true);
+  assert.deepEqual(await take(came), [['bimal', 'Lakshmi', true], ['rekha', 'Lakshmi', true]]);
+  assert.deepEqual(await take(came), []);
+
+  await call('tapan', 'set_helper_tell', other, true);
+  await call('rekha', 'set_helper_tell', home, false);
+  const again = await helperCame();
+  await at('2026-12-10T12:03');
+  assert.deepEqual(await take(again), []); // Too late to be news.
+  await call('gate', 'helper_left', again, true);
+  assert.deepEqual(await take(again), [['tapan', 'Lakshmi di', true]]);
+  assert.deepEqual(await take('00000000-0000-4000-8000-000000000000'), []);
 });

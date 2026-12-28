@@ -45,7 +45,8 @@ function buildWords(csv) {
 }
 
 /** What an alert says. The server part that sends alerts keeps its own small copy. */
-const alertPhrases = ['Someone is at the gate', '{0}, for a repair', '{0}, {1}', 'Guest', 'Delivery', 'Cab', 'Your bill for {0} is here', 'To be paid by {0}.', 'New notice from the committee', 'Open Nestly to read it.',
+const alertPhrases = ['Someone is at the gate', '{0}, for a repair', '{0}, {1}', 'Guest', 'Delivery', 'Cab', 'Delivery: {0}', 'Cab, number ending {0}', 'Amazon', 'Flipkart', 'Meesho', 'Swiggy', 'Zomato', 'Blinkit', 'Courier or post', 'Your delivery is here', 'Your cab is here', 'The guard lets them in, as you asked.', 'The guard keeps it for you.',
+  '{0} has come in.', '{0} has left.', 'Daily help', 'Your bill for {0} is here', 'To be paid by {0}.', 'New notice from the committee', 'Open Nestly to read it.',
   ...['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((month) => `{0} ${month}`)];
 
 module.exports = { buildWords };

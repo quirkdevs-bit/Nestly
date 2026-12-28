@@ -28,14 +28,15 @@ export default function HelperScreen() {
 
 function HelperPage({ helper, ending, setEnding }: { helper: Helper; ending: boolean; setEnding: (on: boolean) => void }) {
   const { t, day, month, clock } = useLanguage();
-  const { helperWork } = useSession();
-  const { id, helperId, name, kind, cameToday } = helper;
+  const { helperWork, alerts } = useSession();
+  const { id, helperId, name, kind, cameToday, tell } = helper;
   const call = useCall();
   const show = useMessage();
   const once = useOnce();
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState('');
   const [back, setBack] = useState(0); // 1 shows last month.
+  const [turning, setTurning] = useState(false);
   // Asked again when they come while this is open.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const { loaded, again } = useLoaded(useCallback(() => helperWork.days({ id, helperId }), [id, helperId, cameToday]));
@@ -75,6 +76,13 @@ function HelperPage({ helper, ending, setEnding }: { helper: Helper; ending: boo
   }
 
   if (loaded === 'away') return <NoAnswer onTryAgain={again} />;
+  const turn = once(async () => {
+    if (turning) return;
+    setTurning(true);
+    const saved = await helperWork.tell(id, !tell);
+    setTurning(false);
+    if (!saved) show(t('Nestly can’t be reached. Check the internet and try again.'));
+  });
   const thisMonth = todayIso().slice(0, 7);
   const shown = addMonths(thisMonth, -back);
   const days = loaded?.filter((d) => d.date.startsWith(shown));
@@ -90,6 +98,11 @@ function HelperPage({ helper, ending, setEnding }: { helper: Helper; ending: boo
       <BackButton onPress={goBack} />
       <Heading>{name}</Heading>
       <Body>{t(kind)}</Body>
+      <View style={styles.messages}>
+        <Body style={{ color: colors.ink }}>{tell ? t('Your home gets a message when {0} comes and when they leave.', name) : t('Do you want a message when {0} comes and when they leave?', name)}</Body>
+        {tell && (alerts.state === 'off' || alerts.state === 'blocked') && <Body>{t('Alerts are off on this phone, so it shows none.')}</Body>}
+        <Button kind="other" label={t(turning ? 'Please wait' : tell ? 'Stop these messages' : 'Yes, tell us')} onPress={turn} />
+      </View>
       {!days ? (
         <Body>{t('Please wait')}</Body>
       ) : (
@@ -116,6 +129,7 @@ function HelperPage({ helper, ending, setEnding }: { helper: Helper; ending: boo
 const styles = StyleSheet.create({
   large: { fontSize: 22, lineHeight: 31 },
   count: { fontFamily: fonts.strong, fontSize: 24, lineHeight: 33, color: colors.ink },
+  messages: { backgroundColor: colors.surface, borderRadius: 18, padding: 18, gap: 12 },
   day: { borderTopWidth: 1, borderTopColor: colors.line, paddingVertical: 12 },
   date: { fontFamily: fonts.strong, fontSize: 20, lineHeight: 28, color: colors.ink },
 });
