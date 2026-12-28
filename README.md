@@ -52,9 +52,10 @@ The message code is always 123456.
 - **Messages about daily help:** as 9800000001 open Daily help, then Lakshmi. Real messages need the online app on a phone.
 - **Notices:** write one as 9800000002 under Committee work, then see it on the home page as 9800000001.
 - **Accounts for tenants:** sign in as 9800000005 and see that Society accounts is missing. Turn it on as 9800000002 under Committee work, App settings, then sign in as 9800000005 again.
-- **Moving in:** as 9800000002 open Committee work, People, Add a person. Put them in A-301, which owes ₹5,000, with any 10-digit number not used here. Sign in with that number to see what a new resident sees.
+- **Moving in:** as 9800000002 open Committee work, People, Add a person. Put them in A-301, which owes ₹5,000, with any 10-digit number starting with 6 to 9 that is not used here. Sign in as 9800000200 (Mr Das) and agree under New people and numbers. Then sign in with the new number to see what a new resident sees.
 - **Joining the committee:** as 9800000002 open Committee work, People, Dev, and choose Put on the committee. Sign out, sign in as 9800000200 (Mr Das) and answer under New committee members. Dev's number is 9800000202.
-- **A new phone number:** as 9800000002 open Committee work, People, Meera, and choose Change phone number. The old number, 9800000205, then stops working. For Mr Das, who is on the committee, that person has to leave the committee first.
+- **A new phone number:** as 9800000002 open Committee work, People, Meera, and choose Change phone number. Agree as 9800000200, under New people and numbers. The old number, 9800000205, then stops working. For Mr Das, who is on the committee, that person has to leave the committee first.
+- **A lost phone:** under Language, I lost a phone. For someone else, as 9800000002 open People, then the person. For the gate, open Guards, then Phone at Gate 1. On made-up data nothing is signed out.
 - **I am moving out:** as 9800000202 (Dev, B-104, ₹500 credit) tap Language, then I am moving out. Choose everyone at home and today. Then confirm it as 9800000002, under Moving out in the Committee view, and see where to pay him back. 9800000202 and 9800000203 can no longer sign in.
 - **Moving out, recorded by the committee:** as 9800000002 open Committee work, People, and move out Omar (A-102), who has ₹1,000 credit. It then waits under Money to pay back. Omar's number, 9800000201, can no longer sign in.
 - **Society accounts:** add an expense as 9800000002 under Committee work, then open its bill as 9800000001. The Expense report there can be sent as a PDF from a phone, or printed from a browser.
@@ -96,7 +97,17 @@ npm run apk
 
 `npm run apk:online` makes the same file connected to the server.
 
-The file is `android/app/build/outputs/apk/release/app-release.apk`. It is signed with a test key, so it is for trying out only, not for the Play Store.
+The file is `android/app/build/outputs/apk/release/app-release.apk`. Without Nestly's own key it is signed with a public test key, and the build says so: that file is for trying out only.
+
+### Nestly's own signing key
+
+Make it once, yourself, before the app goes to residents:
+
+```bash
+sh scripts/make-signing-key.sh
+```
+
+It puts the key and its password in `~/Nestly-key`, outside this folder. Copy that folder to two safe places. Whoever has it can make an app that phones accept as Nestly; without it, nobody can update the app. From then on `npm run apk` and `npm run apk:online` use it by themselves (`plugins/signing-key.js`). A phone that has a copy signed with the test key must uninstall it once.
 
 ## Change the wording
 
@@ -111,6 +122,7 @@ Hindi letters need their own fonts, so screens take `Text` from `src/components/
 | `src/app` | Screens, one file each. `_layout.tsx` decides which sign-in can open which |
 | `src/session.tsx` | Who is signed in, and what each role can open |
 | `src/data/hall.ts`, `safety.ts`, `problems.ts`, `notices.ts`, `expenses.ts`, `statements.ts`, `water.ts`, `moving.ts` | Rules for hall bookings, safety dates, broken things, notices, expenses, statements, water and moving out |
+| `src/data/list-asks.ts` | The second yes for new people and numbers |
 | `src/data/extras.ts` | The made-up data for those |
 | `src/data/sample.ts` | The made-up data. Supabase replaces it |
 | `src/components` | Shared buttons, lists and drawings |

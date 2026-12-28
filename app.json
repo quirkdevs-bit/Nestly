@@ -9,6 +9,7 @@
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.nestly.app",
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "adaptiveIcon": {
         "backgroundColor": "#2C5A49",
         "foregroundImage": "./assets/icon-foreground.png"
@@ -21,6 +22,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/signing-key",
       [
         "expo-image-picker",
         {

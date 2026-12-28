@@ -86,6 +86,7 @@ Every night at 3 (`supabase/migrations/20261228090000_erase.sql`), once it is mo
 
 - **Visits, guest codes, deliveries and cabs that a home expected, and each day a helper came.** The expected ones were added by `20261228140000_who_is_coming.sql`. A helper stays while a flat still has them, and goes a year after the last flat ended it or moved out.
 - **What someone said about moving out**, with the UPI ID, a year after it was confirmed or taken back (`20261229150000_moving_out.sql`).
+- **Requests to add someone or change a number** (`20261229180000_security.sql`). The name and number in them go as soon as they are answered.
 - **The phone number of someone who moved out**, a year after they left their last flat: in the record of changes, beside credit still owed to them, and in Supabase's list of numbers that signed in. Their name stays, because it is on bills and receipts. The credit is still owed, so the committee should pay it back within the year.
 - **A guard who left**, with their shifts and secret number.
 - **The proof that they agreed**, for both.

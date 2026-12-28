@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { BackButton, Body, Button, Heading, ListRow, Screen, TextField } from '@/components/ui';
+import { listAsks } from '@/data/list-asks';
 import { getPeople } from '@/data/sample';
 import { homeKinds } from '@/data/setup';
 import { goBack } from '@/go-back';
@@ -17,6 +18,7 @@ export default function ResidentsScreen() {
   if (!person) return null;
   const words = find.trim().toLowerCase();
   const shown = getPeople(person, setup).filter((p) => `${p.name} ${p.flat}`.toLowerCase().includes(words));
+  const waiting = listAsks(setup, person).filter((a) => a.what === 'home');
   const add = () => {
     setNewPerson({});
     router.push('/person-name');
@@ -27,6 +29,13 @@ export default function ResidentsScreen() {
       <Heading>{t('People')}</Heading>
       <Body>{t('Tap a name to make a change.')}</Body>
       <Button kind="other" label={t('Add a person')} onPress={add} />
+      {waiting.length > 0 && (
+        <View>
+          {waiting.map(({ id, name, flat }) => (
+            <ListRow key={id} label={`${name}, ${flat}`} note={t('Waiting for another member’s yes')} onPress={() => router.push({ pathname: '/second-yes', params: { id } })} />
+          ))}
+        </View>
+      )}
       <TextField kind="search" label={t('Find a name or flat')} value={find} onChange={setFind} />
       <View>
         {shown.map(({ id, name, flat, role, kind }) => (

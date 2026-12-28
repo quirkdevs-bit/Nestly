@@ -23,7 +23,9 @@ export default function HomeScreen() {
   const call = useCall();
   if (!person || !home) return null;
 
-  const { due, visitor, secretaryName } = home;
+  const { due, visitor, secretaryName, newHere } = home;
+  /** Nobody needs to ring themselves. */
+  const canRing = home.phones?.secretary !== person.phone;
   const waiting = visitor;
   const atHome = !person.livesElsewhere;
   const pay = () => router.push('/pay');
@@ -87,6 +89,7 @@ export default function HomeScreen() {
         <Tile icon="bill" label={t('Maintenance')} note={maintenance()} onPress={pay} />
       </Tiles>
       <View>
+        {newHere.length > 0 && <ListRow icon="who" label={t('New in your home: {0}', newHere.join(', '))} note={canRing ? t('Not right? Call {0}', secretaryName) : undefined} onPress={() => (canRing ? call('secretary') : router.push('/residents'))} />}
         {move && <ListRow icon="leave" label={t('Moving out')} note={t('Last day: {0}', day(move.lastDay))} onPress={() => router.push('/moving')} />}
         {!!parcels.length && <ListRow icon="parcel" label={t('Parcels at the gate')} note={parcels.map((p) => p.name).join(', ')} onPress={() => router.push('/parcels')} />}
         {access.shared && <ListRow icon="notice" label={t('Notices')} note={unread && !noticeFirst ? startOf(unread) : undefined} onPress={() => router.push('/notices')} />}
@@ -96,8 +99,7 @@ export default function HomeScreen() {
         {!alerts.offer && (alerts.state === 'off' || alerts.state === 'blocked') && <ListRow icon="bell" label={t('Alerts on this phone')} note={t('Off')} onPress={() => router.push('/alerts')} />}
         {extras.hall.on && <ListRow icon="hall" label={t('Community hall')} note={hall && t(hall.state === 'asked' ? 'Waiting for an answer' : hall.state === 'booked' ? 'Booked' : 'Not possible')} onPress={() => router.push('/hall')} />}
         {access.shared && <ListRow icon="safe" label={t('Safety')} onPress={() => router.push('/safety')} />}
-        {/* Nobody needs to ring themselves. */}
-        {home.phones?.secretary !== person.phone && <ListRow icon="phone" label={t('Call {0}', secretaryName)} onPress={() => call('secretary')} />}
+        {canRing && <ListRow icon="phone" label={t('Call {0}', secretaryName)} onPress={() => call('secretary')} />}
       </View>
     </Screen>
   );

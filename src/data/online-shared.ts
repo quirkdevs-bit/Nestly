@@ -133,8 +133,8 @@ export async function sendReport(from: { personId: string; flatId: string; socie
     }
     doubt = null;
     return 'sent';
-  } catch {
-    return 'away';
+  } catch (error) {
+    return (error as Error).message === 'too_many' ? 'many' : 'away';
   }
 }
 
@@ -180,9 +180,10 @@ export async function loadHall(settings: { hall_on: boolean; hall_charge: number
   return { on: !!settings?.hall_on, charge: (settings?.hall_charge ?? 0) / RUPEE, bookings: [...known, ...others] };
 }
 
-export async function askForHall(personId: string, flatId: string, { date, part, reason }: Pick<HallBooking, 'date' | 'part' | 'reason'>): Promise<'sent' | 'taken' | 'away'> {
+export async function askForHall(personId: string, flatId: string, { date, part, reason }: Pick<HallBooking, 'date' | 'part' | 'reason'>): Promise<'sent' | 'taken' | 'many' | 'away'> {
   const { error } = await server!.rpc('ask_for_hall', { p_flat: flatId, p_day: date, p_part: part, p_reason: reason });
   if (!error) return 'sent';
+  if (error.message === 'too_many') return 'many';
   if (error.message !== 'taken') return 'away';
   // It may be this same request, sent before, whose answer never came.
   const { data } = await server!.from('hall_bookings').select('id').eq('asked_by', personId).eq('flat_id', flatId).eq('day', date).eq('part', part).eq('state', 'asked');

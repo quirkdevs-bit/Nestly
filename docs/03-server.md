@@ -17,9 +17,10 @@ The database is on a Supabase project in Mumbai since 26 December 2026, holding 
 
 - **Reading:** the app reads tables, and row rules decide what comes back.
 - **Changing:** the app can't write to any table. It calls an action, such as `check_payment`, which checks the rule first. A refusal is one short code, such as `own_flat`, which the app will turn into words.
-- **Who you are:** worked out from the confirmed phone number on every request, so a changed number or a move-out closes access at once.
+- **Who you are:** worked out from the confirmed phone number on every request, so a changed number or a move-out closes access at once. The sign-in itself must still stand and must have been made with a code sent to the phone, so signing a lost phone out also closes it at once.
+- **A second yes:** see "Second yes, lost phones and limits" below.
 - **Money:** whole paise. The app uses rupees today, so it must convert.
-- **Joining the committee:** once a society is open, `set_committee` and `add_person` only ask. `answer_committee` needs a member from another flat than the one who asked. For the same reason, nobody else can change a committee member's phone number: they leave the committee first, and join again. If one member is left, only the Nestly team can add another.
+- **Joining the committee:** once a society is open, `set_committee` and `add_person` only ask. `answer_committee` needs a member from another flat than the one who asked. For the same reason, nobody else can change a committee member's phone number: they leave the committee first, and join again. Once a society is open, two members who share no flat must stay, so nobody can be left alone.
 - **Credit when someone moves out:** it is held for whoever paid it, unless someone who lived with them then is still in the flat. The next resident never gets it. A committee member from another flat records when it is paid back, and it then counts as money spent.
 - **Adding a table:** turn on row security, write its rule in the same migration, and add a test. The tests fail for a table left open.
 
@@ -93,7 +94,7 @@ It opens at http://localhost:8082. Use 9800000001 (Sarah), 9800000002 (Anita) or
 - **Expenses:** bills go to the private `bills` store. The server decides who sees the accounts: `month_totals` gives nothing to anyone else, and the app then hides them. `20261227090000_expenses.sql` adds Plumbing and Gardening and allows an expense without a bill. It was sent to the project on 26 December 2026.
 - **Expense report:** `src/app/expense-report.tsx`, made into a PDF on the phone by `src/share-page.ts`. In a browser the print window opens instead. It leaves out cancelled expenses.
 - **Monthly statements:** the server adds up the next statement (`draft_statement`), for the committee only. Publishing sends the closing balance that the member compared with the bank. If an expense or payment changed meanwhile, the server refuses and the app shows the new figures. If the answer is lost, publishing again finds the member's own statement instead of making a second one. The first month is the one in which the bank balance is written, so its statement can be made from the 1st of the next month.
-- **People:** in `src/data/online-people.ts`, for the committee only. The server decides whether a number is taken, who may answer a request to join, and how much must be paid back to someone who left. If an answer is lost, adding the same person again finds them instead of making a second one. Someone with more than one flat can't be moved out in the app, because that would close all their flats.
+- **People:** in `src/data/online-people.ts`, for the committee only. The server decides whether a number is taken, who may answer a request to join, and how much must be paid back to someone who left. If an answer is lost, asking for the same person again makes no second request. Someone with more than one flat can't be moved out in the app, because that would close all their flats.
 - **Monthly bills:** `send_bills(month, amount)` bills every flat once. If the amount in the settings is no longer the one the member looked at, nothing is sent. The app offers a month from the 20th of the month before, and a missed month until it ends. `20261227100000_monthly_bills.sql` adds this action and makes `my_dues` count unpaid months as earlier dues. It is on the project.
 - **Setting up a new society:** in `src/data/online-setup.ts`. The Nestly team hands a society over with `hand_over_society`, which only the server's own key can call. Until it opens, only its first person gets in; anyone else on its list is told that Nestly is not open for them yet. Each guard gets a 4-digit secret number when they are added. The server keeps it scrambled, so it can be replaced but not read. A removed guard can't be put back with Undo for the same reason. `20261227110000_setup.sql` lets a member take back their answer about an old due, and makes the list wait for a new check after a guard is added or taken off. It is on the project.
 - **Guards:** under Committee work, `src/app/guards.tsx`. The committee adds a guard with a secret number, gives a new one, or takes a guard off the list. Taking one off ends their shift, and the gate phone goes back to "Who is on duty?" within 15 seconds. A new number doesn't end a shift, and also lifts the 15-minute wait after wrong tries. The gate phone's own list is read again every minute, when a shift ends, and when a shift can't start.
@@ -197,6 +198,21 @@ Steps 1 to 4 are for a person, about once:
 
 6. Build the online app for a phone with `npm run apk:online`. Alerts need a new build, because `google-services.json` goes inside the app.
 
+## Second yes, lost phones and limits
+
+`20261229180000_security.sql`. On the project since 29 December 2026. It must be there before an app with these screens goes out, because the committee's page reads `list_asks`.
+
+- **Someone new, another flat for someone, and a new number** for another person or a gate phone: once a society is open, `add_person`, `add_home`, `change_phone` and `change_gate_phone` only write a request in `list_asks`. `answer_list` needs a member from another flat than the one who asked. Before opening, and for a member's own number, it is done at once.
+  - Asking for the same again is asking once. A newer number takes the place of the last. A request ends when either person leaves, and any member can take it back (`take_back_list`).
+  - The name and number are kept only while it waits. Who asked and who answered goes after 1 year, with the nightly erasing.
+  - Someone added for the committee needs two answers: one to be added, then one to join.
+  - A home sees who was added to it for 7 days, with a way to call the secretary.
+- **Lost phones:** `sign_out_phones` closes someone's phones, by themself or by one committee member. `sign_out_gate` does the same for a gate phone and ends its shift. Both are in the record of changes. The number still works, so a stolen SIM card must be blocked by the phone company.
+- **A committee that can always answer:** two members who share no flat must stay. If a society has fewer already, the Nestly team has to help. Taking a third member off still needs only one member.
+- **Limits:** a flat sends at most 20 reports and 40 photos a day and holds 3 hall bookings to come. A society adds at most 100 bill photos a day. Names and words are no longer than the app lets anyone type.
+- **At the gate:** a visitor can be answered for 24 hours. The guard gets a number to call only after the flat has had its minute.
+- **Photos** are made anew on the phone before they are sent, so the place where they were taken is not in them (`src/photo.ts`).
+
 ## Not built yet
 
 - Connecting the rest of the committee's work, and the rest of what residents have
@@ -205,7 +221,6 @@ Steps 1 to 4 are for a person, about once:
 - Real code messages. India needs the sender and message text registered first, and each message costs money
 - Alerts on iPhones, and alerts about safety dates, broken things, the hall and payments
 - Meetings, vendor links, consent, data requests and support visits, so tests 14 and 16 are waiting
-- Signing one lost phone out everywhere
 - App screens for changing someone's name or kind of home once a society is open. The database is ready for them
 - A message to the old number when a number changes, and a code to the new one before it is saved
 

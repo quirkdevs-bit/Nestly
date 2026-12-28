@@ -45,9 +45,13 @@ export const requestsToAnswer = (extras: Extras, person: Person, today: string) 
 export const findBooking = ({ hall }: Extras, person: Person, id: string) =>
   hall.bookings.find((b) => b.id === id && (isOwnBooking(person, b) || person.committee)) ?? null;
 
+/** A flat holds at most this many times that are still to come, so that others get a turn. */
+export const MOST_BOOKINGS = 3;
+export const holdsMany = ({ hall }: Extras, person: Person, today: string) => hall.bookings.filter((b) => isOwnBooking(person, b) && holds(b) && b.date >= today).length >= MOST_BOOKINGS;
+
 export function askForHall(extras: Extras, person: Person, ask: Pick<HallBooking, 'date' | 'part' | 'reason'>, today: string, now = Date.now()): Extras {
   const { hall } = extras;
-  if (!hall.on || !canAskFor(ask.date, today) || !isFree(extras, ask.date, ask.part)) return extras;
+  if (!hall.on || holdsMany(extras, person, today) || !canAskFor(ask.date, today) || !isFree(extras, ask.date, ask.part)) return extras;
   const booking: HallBooking = { ...ask, id: `h${hall.bookings.length + 1}`, flat: person.flat, name: person.name, charge: hall.charge, askedAt: localIso(now), state: 'asked', answeredBy: null };
   return { ...extras, hall: { ...hall, bookings: [...hall.bookings, booking] } };
 }

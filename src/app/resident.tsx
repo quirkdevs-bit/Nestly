@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { JoinWaiting } from '@/components/join-waiting';
-import { BackButton, Body, Button, Footer, Heading, Problem, Screen } from '@/components/ui';
+import { BackButton, Body, Button, Footer, Heading, ListRow, Problem, Screen } from '@/components/ui';
 import { creditOf, creditToHold } from '@/data/credits';
 import { openMoves } from '@/data/moving';
-import { canChangePhone, canMoveOut, canTakeOff, getPeople, joinAsks, someoneCanAgree, takeOff } from '@/data/sample';
+import { canChangePhone, canMoveOut, canTakeOff, enoughWithout, getPeople, joinAsks, someoneCanAgree } from '@/data/sample';
 import { homeKinds } from '@/data/setup';
+import { listAsks } from '@/data/list-asks';
 import { applyChecks } from '@/data/summary';
 import type { ListedPerson } from '@/data/types';
 import { goBack } from '@/go-back';
@@ -127,7 +128,6 @@ export default function ResidentScreen() {
   }
 
   if (leaving) {
-    const stuck = !someoneCanAgree(takeOff(setup, person, id), person, person.id);
     const off = once(async () => {
       if (await send(() => shared.takeOff(id))) setLeaving(false);
     });
@@ -143,9 +143,7 @@ export default function ResidentScreen() {
         <BackButton onPress={back(setLeaving)} />
         <Heading>{t('Take {0} off the committee?', name)}</Heading>
         <Body style={{ color: colors.ink }}>{t('They can no longer do committee work. They stay a resident.')}</Body>
-        <Body style={{ color: colors.ink }}>
-          {stuck ? t('Nobody would be left to agree if they should join again. Call the Nestly team first.') : t('To join again, they need a yes from another member.')}
-        </Body>
+        <Body style={{ color: colors.ink }}>{t('To join again, they need a yes from another member.')}</Body>
       </Screen>
     );
   }
@@ -156,13 +154,16 @@ export default function ResidentScreen() {
   const canMove = canMoveOut(person, setup, id);
   const request = joinAsks(setup, person).find((a) => a.who.id === id);
   const move = openMoves(extras, person).find((m) => m.person === id);
+  const newNumber = listAsks(setup, person).find((a) => a.what === 'phone' && a.person === id);
+  const mustStay = id !== person.id && !enoughWithout(setup, person, [id]);
   const mayAsk = role === 'resident' && !request && someoneCanAgree(setup, person, person.id);
   return (
     <Screen
       footer={
-        (canChange || canMove) && (
+        (id !== person.id || canChange) && (
           <Footer>
             {canChange && <Button kind="other" label={t('Change phone number')} onPress={once(() => router.push({ pathname: '/resident-phone', params: { id } }))} />}
+            {id !== person.id && <Button kind="other" label={t('Their phone is lost')} onPress={once(() => router.push({ pathname: '/lost-phone', params: { id } }))} />}
             {canTake && <Button kind="other" label={t('Take off the committee')} onPress={once(() => setLeaving(true))} />}
             {mayAsk && <Button kind="other" label={t('Put on the committee')} onPress={once(() => setJoining(true))} />}
             {canMove && <Button kind="other" label={t('They have moved out')} onPress={once(() => setAsking(true))} />}
@@ -175,7 +176,13 @@ export default function ResidentScreen() {
       {stopped && <Body>{t('They stopped agreeing to the privacy page on {0}. Ask them whether to take them off the list.', day(stopped.slice(0, 10)))}</Body>}
       {move && <Body>{t('{0} said they are moving out. Last day: {1}.', name, day(move.lastDay))}</Body>}
       {credit > 0 && <Body>{t('{0} has {1} credit.', flat, formatRupees(credit))}</Body>}
-      {canTake && <Body>{t('Only {0} can change their number while they are on the committee.', name)}</Body>}
+      {newNumber && (
+        <View>
+          <ListRow label={t('New number: {0}', `${newNumber.phone!.slice(0, 5)}\u00a0${newNumber.phone!.slice(5)}`)} note={t('Waiting for another member’s yes')} onPress={() => router.push({ pathname: '/second-yes', params: { id: newNumber.id } })} />
+        </View>
+      )}
+      {mustStay && <Body>{t('Two committee members from different flats must always stay. Put someone else on the committee before {0} leaves it.', name)}</Body>}
+      {role === 'committee' && id !== person.id && <Body>{t('Only {0} can change their number while they are on the committee.', name)}</Body>}
       {request && <JoinWaiting name={name} by={request.by.id} />}
       {request && <Button kind="other" label={t(sending ? 'Please wait' : 'Take this request back')} onPress={once(() => void send(() => shared.takeBackJoin(id)))} />}
       {request && problem}

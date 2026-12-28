@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
+import { listAsksToAnswer } from '@/data/list-asks';
 import { joinAsksToAnswer } from '@/data/sample';
 import { canConfirmUpi, listedNow, oldDuesFor, readyForBills } from '@/data/setup';
 import { useLanguage } from '@/i18n/language';
@@ -18,6 +19,7 @@ export function Starting() {
 
   const { upi } = setup;
   const joining = joinAsksToAnswer(setup, person).length;
+  const listing = listAsksToAnswer(setup, person).length;
   const dues = oldDuesFor(setup, person).length;
   // For trying it out: the other people who can finish what this one can't.
   const other = listedNow(setup).find((p) => p.role === 'committee' && p.id !== person.id && p.flat !== person.flat);
@@ -53,6 +55,7 @@ export function Starting() {
       {card()}
       <SafetyAlert />
       <View>
+        {listing > 0 && <ListRow label={t('New people and numbers')} note={t('{0} to answer', listing)} onPress={() => router.push('/second-yes')} />}
         {joining > 0 && <ListRow label={t('New committee members')} note={t('{0} to answer', joining)} onPress={() => router.push('/join')} />}
         <ListRow label={t('Committee work')} onPress={() => router.push('/work')} />
       </View>

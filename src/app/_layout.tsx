@@ -181,6 +181,8 @@ function Screens() {
         <Stack.Screen name="residents" />
         <Stack.Screen name="resident" />
         <Stack.Screen name="resident-phone" />
+        <Stack.Screen name="second-yes" />
+        <Stack.Screen name="gate-phone" />
         <Stack.Screen name="join" />
         <Stack.Screen name="guards" />
         <Stack.Screen name="guard" />
@@ -226,6 +228,7 @@ function Screens() {
       </Stack.Protected>
       <Stack.Protected guard={access.resident || access.guard || access.setup} redirectTo={landing}>
         <Stack.Screen name="me" />
+        <Stack.Screen name="lost-phone" />
         <Stack.Screen name="privacy" />
       </Stack.Protected>
     </Stack>

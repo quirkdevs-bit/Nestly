@@ -22,6 +22,11 @@ export type HomeKind = 'owner' | 'tenant' | 'family';
 /** Someone on a new society's list. Guards share the gate phone, so they have no flat and no number of their own. */
 export type ListedPerson = { id: string; name: string; role: Role; flat: string | null; phone: string | null; kind: HomeKind | null; since?: string; /** More flats of theirs, besides the one they live in. */ otherFlats?: string[]; /** Those of their flats where they don't live. */ elsewhere?: string[]; /** A guard whose shift is running. */ onDuty?: boolean };
 
+/** Whoever is on a home's list, or holds a number on it, can let people into that home. So in an open society one member asks and a second one agrees.
+ * home: `name` is added to `flat`. phone: `person` gets the number `phone`. gate: the phone at `gate` does. */
+export type ListAsk = { id: string; what: 'home' | 'phone' | 'gate'; person: string | null; gate: string | null; name: string; flat: string | null; phone: string | null; kind: HomeKind | null; committee: boolean; by: string; on: string };
+export type GatePhone = { id: string; number: number; phone: string };
+
 /** How far a new society has come, from being handed over to being ready for its first bills. */
 export type Setup = {
   flatsOk: boolean;
@@ -40,6 +45,10 @@ export type Setup = {
   movedIn: ListedPerson[];
   /** Waiting for a second committee member to agree that this person joins the committee. In either sample society. */
   joinAsks: { person: string; by: string; on: string }[];
+  /** Waiting for a second committee member: someone new, or a new number. */
+  listAsks: ListAsk[];
+  /** The gate phones of a society on the server. The made-up one has its own. */
+  gates: GatePhone[] | null;
   /** The running sample society's guards. A new society's are in `people`. */
   guards: { id: string; name: string; pin: string }[];
   /** Who joined or left the committee after their society opened, by person. */
@@ -101,6 +110,8 @@ export type HomeData = {
   /** `earlier` is the part of the amount that is not from the newest bill: older months, and dues from before Nestly. */
   due: { month: string; amount: number; earlier: number; by: string } | null;
   visitor: Visitor | null;
+  /** Who was added to this home lately. The home is told, in case it is not right. */
+  newHere: string[];
   /** Paid beyond what the flat owes. */
   credit: number;
 };
@@ -135,7 +146,8 @@ export type CheckSaved = 'saved' | 'taken' | 'late' | 'away';
 /** A payment the committee has answered, whose answer still stands. `waiting`: the flat has sent a newer one, which must be checked first. */
 export type CheckedPayment = Pick<PaymentToCheck, 'id' | 'flat' | 'paidBy' | 'amount' | 'reportedAt'> & { result: CheckResult; checkedBy: string; waiting: boolean };
 /** `photo`: that photo can't be read or sent. */
-export type ReportSaved = 'sent' | 'photo' | 'away';
+/** `many`: this flat has sent as many as a day allows. */
+export type ReportSaved = 'sent' | 'photo' | 'many' | 'away';
 
 /** Notices, broken things, the hall, safety and expenses. The same for the made-up society and the real one. False or `away` when it could not be saved. */
 export type SharedWork = {
@@ -158,7 +170,7 @@ export type SharedWork = {
   setMonthlyAmount: (amount: number) => Promise<boolean>;
   /** Bills every flat, once. 'changed' when the amount is not the one that was looked at. */
   sendBills: (month: string, amount: number) => Promise<'sent' | 'changed' | 'away'>;
-  /** 'phone' when the number is someone else's already. For the committee, they start as a resident until a second member agrees. */
+  /** Asks for a second member's yes. 'phone' when the number is someone else's already. */
   addPerson: (person: { name: string; role: 'resident' | 'committee'; flat: string; kind: HomeKind; phone: string }) => Promise<'saved' | 'phone' | 'away'>;
   /** Guards of an open society. Each needs a secret number of 4 digits. */
   addGuard: (name: string, pin: string) => Promise<boolean>;
@@ -172,8 +184,15 @@ export type SharedWork = {
   cancelMove: (id: string) => Promise<boolean>;
   /** Everyone it is about can't open Nestly any more. 'taken' when it was cancelled or confirmed meanwhile. */
   closeMove: (id: string) => Promise<{ held: number } | 'taken' | 'away'>;
-  /** They sign in with it from now on. 'taken' when they have joined the committee or left meanwhile. */
-  changePhone: (id: string, phone: string) => Promise<'saved' | 'phone' | 'taken' | 'away'>;
+  /** Their own is 'saved' at once. Someone else's is 'asked': it waits for a second member's yes. 'taken' when they have joined the committee or left meanwhile. */
+  changePhone: (id: string, phone: string) => Promise<'saved' | 'asked' | 'phone' | 'taken' | 'away'>;
+  changeGatePhone: (id: string, phone: string) => Promise<'asked' | 'phone' | 'taken' | 'away'>;
+  /** The second yes. 'phone' when someone else got the number meanwhile, so only a no is possible. */
+  answerList: (id: string, yes: boolean) => Promise<'saved' | 'phone' | 'taken' | 'away'>;
+  takeBackList: (id: string) => Promise<boolean>;
+  /** After a phone is lost. Without a person: one's own other phones. The number still works for signing in again. */
+  signOutPhones: (id: string | null) => Promise<boolean>;
+  signOutGate: (id: string) => Promise<boolean>;
   /** Asks for a second member's yes. */
   askToJoin: (id: string) => Promise<boolean>;
   takeBackJoin: (id: string) => Promise<boolean>;
@@ -184,8 +203,8 @@ export type SharedWork = {
   writeOpening: (amount: number) => Promise<'saved' | 'taken' | 'away'>;
   /** Publishes exactly the figures that were looked at. 'changed' when they are different by now, 'taken' when someone else published the month. */
   publishStatement: (looked: StatementDraft) => Promise<'saved' | 'changed' | 'taken' | 'away'>;
-  /** `taken`: another flat asked for that time first. */
-  askForHall: (ask: Pick<HallBooking, 'date' | 'part' | 'reason'>) => Promise<'sent' | 'taken' | 'away'>;
+  /** `taken`: another flat asked for that time first. `many`: this flat holds as many times as it may. */
+  askForHall: (ask: Pick<HallBooking, 'date' | 'part' | 'reason'>) => Promise<'sent' | 'taken' | 'many' | 'away'>;
   /** `own`: someone from another flat must answer. */
   answerHall: (id: string, yes: boolean) => Promise<'saved' | 'taken' | 'own' | 'away'>;
   cancelHall: (id: string) => Promise<'saved' | 'taken' | 'away'>;

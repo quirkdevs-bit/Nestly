@@ -30,7 +30,11 @@ begin
   -- The actions ask who is signed in. These two accounts exist only while this runs.
   insert into auth.users (id, phone, phone_confirmed_at) values (das, '919800000200', now()), (anita, '919800000002', now());
 
-  perform set_config('request.jwt.claims', jsonb_build_object('sub', das)::text, true);
+  -- As if both had signed in with a code. Removed again with them, below.
+  insert into auth.sessions (id, user_id) values (das, das), (anita, anita);
+  insert into auth.mfa_amr_claims (id, session_id, authentication_method, created_at, updated_at) values (gen_random_uuid(), das, 'otp', now(), now()), (gen_random_uuid(), anita, 'otp', now(), now());
+
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', das, 'session_id', das)::text, true);
   perform public.confirm_flats();
   perform public.set_committee((select person_id from public.sign_ins where phone = '919800000002'), true);
   perform public.write_upi('greenview@madeup');
@@ -39,7 +43,7 @@ begin
   perform public.confirm_people();
   perform public.open_society();
 
-  perform set_config('request.jwt.claims', jsonb_build_object('sub', anita)::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', anita, 'session_id', anita)::text, true);
   perform public.answer_upi((select id from public.upi_changes where society_id = s and state = 'waiting'), true);
   perform public.send_bills(date_trunc('month', private.today())::date);
 

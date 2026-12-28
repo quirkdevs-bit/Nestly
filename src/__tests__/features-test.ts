@@ -46,6 +46,15 @@ test('someone new in a flat does not see what the last resident reported or book
 });
 
 describe('community hall', () => {
+  test('a flat holds at most 3 times that are still to come', () => {
+    const on = setHall(start, anita, { on: true });
+    const days = ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'];
+    const full = days.reduce((e, date) => askForHall(e, sarah, { date, part: 'evening', reason: 'Birthday' }, '2026-12-23'), on);
+    expect(full.hall.bookings.map((b) => b.date)).toEqual(days.slice(0, 3));
+    expect(askForHall(full, anita, { date: days[3], part: 'evening', reason: 'Birthday' }, '2026-12-23').hall.bookings).toHaveLength(4);
+    expect(askForHall(full, sarah, { date: days[3], part: 'evening', reason: 'Birthday' }, '2026-12-28').hall.bookings).toHaveLength(4); // One is over.
+  });
+
   const on = setHall(start, anita, { on: true, charge: 2000 });
   const morning = { date: day, part: 'morning', reason: 'Birthday' } as const;
   const asked = askForHall(on, sarah, morning, today);

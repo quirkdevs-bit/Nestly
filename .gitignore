@@ -50,3 +50,7 @@ supabase/functions/.env*
 # Firebase. The second one is a secret and should not be in this folder at all
 google-services.json
 *firebase-adminsdk*.json
+
+# signing keys (kept in ~/Nestly-key, never here)
+*.keystore
+signing.properties

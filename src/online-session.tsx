@@ -4,7 +4,7 @@ import { AppState, Platform } from 'react-native';
 import { keepEmergency } from '@/data/emergency';
 import { newExtras } from '@/data/extras';
 import { acceptMissing, askForCode, correctCheck, enterCode, finishChecking, leave, loadAccount, loadChecked, noteReminder, reportPayment, saveCheck, visitorCounts, type OnlineAccount } from '@/data/online';
-import { addPerson, answerJoin, changePhone, holder, moveOut, payBack, setCommittee, undoPayBack } from '@/data/online-people';
+import { addPerson, answerJoin, answerList, changeGatePhone, changePhone, holder, moveOut, payBack, setCommittee, signOutGate, signOutPhones, takeBackList, undoPayBack } from '@/data/online-people';
 import { answerVisit, cancelExpected, cancelGuest, collectParcel, expectVisit, forgetCodes, loadVisitor, makeGuest } from '@/data/online-gate';
 import { saveContact } from '@/data/online-emergency';
 import { loadArrivals } from '@/data/online-arrivals';
@@ -148,7 +148,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<SessionValue>(() => {
     const gate = account?.gate ?? null;
     const making = account?.setup;
-    const session = { person: account?.person ?? null, gate, guard: gate?.guards.find((g) => g.id === gateWork.guardId) ?? null, setup: account?.people ? { ...empty.setup, people: [...account.people.listed, ...account.people.guards], joinAsks: account.people.asks, ...making?.state, lastChange: listChange && { name: listChange.name, kind: listChange.kind, before: listChange.undo && [] } } : empty.setup, extras: account?.person ? { ...empty.extras, notices: account.notices, problems: account.problems, hall: account.hall, safety: account.safety, fireNotNeeded: account.fireNotNeeded, water: account.water, moves: account.moves, tenantsSeeAccounts: account.tenantsSeeAccounts, expenses: account.accounts?.expenses ?? [], credits: account.people?.held ?? account.accounts?.credits ?? [], books: account.accounts?.books ?? empty.extras.books } : empty.extras };
+    const session = { person: account?.person ?? null, gate, guard: gate?.guards.find((g) => g.id === gateWork.guardId) ?? null, setup: account?.people ? { ...empty.setup, people: [...account.people.listed, ...account.people.guards], joinAsks: account.people.asks, listAsks: account.people.listAsks, gates: account.people.gates, ...making?.state, lastChange: listChange && { name: listChange.name, kind: listChange.kind, before: listChange.undo && [] } } : empty.setup, extras: account?.person ? { ...empty.extras, notices: account.notices, problems: account.problems, hall: account.hall, safety: account.safety, fireNotNeeded: account.fireNotNeeded, water: account.water, moves: account.moves, tenantsSeeAccounts: account.tenantsSeeAccounts, expenses: account.accounts?.expenses ?? [], credits: account.people?.held ?? account.accounts?.credits ?? [], books: account.accounts?.books ?? empty.extras.books } : empty.extras };
     const consents = account?.consents ?? [];
     const me = session.person?.id ?? session.guard?.id;
     const checking = account?.payment;
@@ -300,8 +300,13 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
         changePhone: async (id, phone) => {
           const saved = await changePhone(id, phone);
           // Their own: this sign-in has ended, and the screen says so before it closes.
-          return id === account?.person?.id ? saved : then(saved);
+          return id === account?.person?.id ? saved : then(saved === 'saved' ? 'asked' : saved);
         },
+        changeGatePhone: async (id, phone) => then(await changeGatePhone(id, phone)),
+        answerList: async (id, yes) => (account?.person ? then(await answerList(account.person.id, id, yes)) : 'away'),
+        takeBackList: async (id) => then(await takeBackList(id)),
+        signOutPhones,
+        signOutGate: async (id) => then(await signOutGate(id)),
         askToJoin: async (id) => then(await setCommittee(id, true)),
         takeBackJoin: async (id) => then(await setCommittee(id, false)),
         takeOff: async (id) => then(await setCommittee(id, false)),

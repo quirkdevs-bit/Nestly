@@ -7,7 +7,7 @@ import { loadPeople, type People } from './online-people';
 import { loadSetup, type OnlineSetup } from './online-setup';
 import { loadExpected, loadGuests, loadParcels, loadVisitor } from './online-gate';
 import { loadAccounts, loadHall, loadNotices, loadProblems, loadSafety, type Accounts, type Names } from './online-shared';
-import { earlierDues, newSetup, readyForBills } from './setup';
+import { earlierDues, NEW_DAYS, newSetup, readyForBills } from './setup';
 import { loadContact } from './online-emergency';
 import { loadHelpers } from './online-helpers';
 import { loadConsents } from './online-privacy';
@@ -134,7 +134,7 @@ async function loadPerson(id: string, phone: string): Promise<OnlineAccount | nu
   if (!who || !own) return null;
   const names: Names = Object.fromEntries(people.map((p) => [p.id, p.name]));
   const flat = own.flats.name;
-  const [consents, contact, visitor, guests, expected, parcels, helpers, notices, problems, hall, safety, water, moves, accounts, listed, setup] = await Promise.all([loadConsents(), loadContact(), loadVisitor(own.flat_id, flat), loadGuests(own.flat_id), own.lives_here ? loadExpected(own.flat_id) : [], own.lives_here ? loadParcels(own.flat_id) : [], own.lives_here ? loadHelpers(own.flat_id) : [], loadNotices(id, names), loadProblems(names), loadHall(settings, names), loadSafety(names), loadWater(), loadMoves(names), loadAccounts(accountMonths(todayIso()), membership.length > 0, names), membership.length ? loadPeople(names) : null, membership.length && !last && settings ? loadSetup(id, !!society?.opened_at, settings) : null]);
+  const [added, consents, contact, visitor, guests, expected, parcels, helpers, notices, problems, hall, safety, water, moves, accounts, listed, setup] = await Promise.all([need(server!.from('residences').select('person_id, first_day').eq('flat_id', own.flat_id).is('ended_on', null).gte('first_day', addDays(todayIso(), -NEW_DAYS))), loadConsents(), loadContact(), loadVisitor(own.flat_id, flat), loadGuests(own.flat_id), own.lives_here ? loadExpected(own.flat_id) : [], own.lives_here ? loadParcels(own.flat_id) : [], own.lives_here ? loadHelpers(own.flat_id) : [], loadNotices(id, names), loadProblems(names), loadHall(settings, names), loadSafety(names), loadWater(), loadMoves(names), loadAccounts(accountMonths(todayIso()), membership.length > 0, names), membership.length ? loadPeople(names) : null, membership.length && !last && settings ? loadSetup(id, !!society?.opened_at, settings) : null]);
   const first = setup && { ...newSetup(), ...setup.state };
   const bill = dues.find((d) => d.flat_id === own.flat_id);
   return {
@@ -156,6 +156,7 @@ async function loadPerson(id: string, phone: string): Promise<OnlineAccount | nu
     people: listed,
     setup,
     home: {
+      newHere: added.filter((r) => r.person_id !== id && r.first_day > own.first_day).map((r) => names[r.person_id] ?? ''),
       secretaryName: contacts.find((c) => c.kind === 'committee')?.name ?? '',
       upi: settings?.upi_id ?? null,
       missing: bill?.payment === 'missing' ? await loadMissing(own.flat_id) : null,

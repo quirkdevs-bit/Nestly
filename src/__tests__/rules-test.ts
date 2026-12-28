@@ -3,7 +3,8 @@ import path from 'path';
 
 import { nextBills } from '@/data/bills';
 import { acceptMissing, checkedPayments, checkPayment, correctPayment, dueFor, lastReceipt, missingAmount, ownPaymentState, paymentsFor, paymentState, reportPayment } from '@/data/payments';
-import { answerJoin, askToJoin, canChangePhone, canMoveOut, changePhone, checkCode, checkPin, findAccount, findFlat, getCommittee, getGate, getGuards, getHome, getLastReceipt, getPeople, getPerson, getVisits, joinAsksToAnswer, makeGuestCode, moveIn, someoneCanAgree, takeBackJoin, takeOff } from '@/data/sample';
+import { answerList, askGateNumber, askNumber, askToAdd, listAsks, listAsksToAnswer, takeBackList } from '@/data/list-asks';
+import { answerJoin, askToJoin, canChangePhone, canMoveOut, changePhone, checkCode, checkPin, findAccount, findFlat, getCommittee, getGate, getGuards, getHome, getLastReceipt, getPeople, getPerson, getVisits, joinAsksToAnswer, makeGuestCode, moveIn, phoneTaken, someoneCanAgree, takeBackJoin, takeOff } from '@/data/sample';
 import { creditOf, heldCredits, holdCredit, payBack, undoPayBack } from '@/data/credits';
 import { canSeeAccounts, setTenantsSeeAccounts, spentIn } from '@/data/expenses';
 import { newExtras } from '@/data/extras';
@@ -185,7 +186,10 @@ describe('joining the committee', () => {
   });
 
   test('never the one who asked, their flat, or a resident', () => {
-    for (const p of [anita, { ...das, flat: anita.flat }, sarah, { ...sarah, flat: 'B-104' }]) {
+    const cousin = { id: 'p11', name: 'Rahul', phone: '9811111112', flat: anita.flat, role: 'committee', kind: 'family' } as const;
+    const both = { ...asked, movedIn: [cousin] };
+    expect(joinAsksToAnswer(both, getPerson('p11', both)!)).toEqual([]);
+    for (const p of [anita, sarah, { ...sarah, flat: 'B-104' }]) {
       expect(joinAsksToAnswer(asked, p)).toEqual([]);
       expect(answerJoin(asked, p, 'p6', true)).toBe(asked);
     }
@@ -199,7 +203,8 @@ describe('joining the committee', () => {
 
   test('it ends when either person leaves, or it is taken back', () => {
     for (const id of ['p6', 'p2']) expect(answerJoin({ ...asked, movedOut: [id] }, das, 'p6', true).roles).toEqual({});
-    expect(waiting(askToJoin({ ...asked, movedOut: ['p2'] }, das, 'p6', on), { ...das, id: 'p99', flat: 'C-101' })).toEqual(['p6']); // It can be asked again.
+    const later = askToJoin({ ...asked, movedOut: ['p2'], roles: { p5: 'committee' } }, das, 'p6', on);
+    expect(waiting(later, getPerson('p5', later)!)).toEqual(['p6']); // It can be asked again.
     expect(takeBackJoin(asked, sarah, 'p6')).toBe(asked);
     expect(waiting(takeBackJoin(asked, anita, 'p6'))).toEqual([]);
   });
@@ -219,6 +224,58 @@ describe('joining the committee', () => {
     const id = findListed(added, { phone: nila.phone })!.id;
     expect(findListed(added, { id })?.committee).toBe(false);
     expect(findListed(answerJoin(added, bimal, id, true), { id })?.committee).toBe(true);
+  });
+});
+
+describe('a second yes for people and numbers', () => {
+  const das = getPerson('p4', setup)!;
+  const nila = { name: 'Nila', role: 'committee', flat: 'B-402', phone: '9811111111', kind: 'family' } as const;
+
+  test('someone new gets in only when a second member agrees', () => {
+    const asked = askToAdd(setup, anita, nila);
+    const [{ id }] = asked.listAsks;
+    expect(findAccount(nila.phone, asked)).toBeNull();
+    expect(phoneTaken(nila.phone, asked)).toBe(true); // Promised.
+    for (const p of [anita, sarah]) expect(answerList(asked, p, id, true)).toBe(asked);
+    expect([listAsksToAnswer(asked, anita), listAsks(asked, sarah)]).toEqual([[], []]);
+    const yes = answerList(asked, das, id, true);
+    expect(findAccount(nila.phone, yes)).toEqual({ kind: 'person', id: 'p11' });
+    expect(yes.joinAsks).toMatchObject([{ person: 'p11', by: 'p2' }]);
+    expect(findAccount(nila.phone, answerList(asked, das, id, false))).toBeNull();
+    expect(answerList(yes, das, id, true)).toBe(yes);
+    expect(askToAdd(setup, sarah, nila)).toBe(setup);
+    expect(askToAdd(setup, anita, { ...nila, phone: '9800000001' })).toBe(setup);
+    expect(takeBackList(asked, sarah, id)).toBe(asked);
+    expect(takeBackList(asked, anita, id).listAsks).toEqual([]);
+  });
+
+  test('the home is told for a week, and not about itself', () => {
+    const now = new Date(2026, 11, 23, 9).getTime();
+    const asked = askToAdd(setup, anita, nila, now);
+    const yes = answerList(asked, das, asked.listAsks[0].id, true, now);
+    expect(['2026-12-23', '2026-12-30', '2026-12-31'].map((day) => getHome(sarah, yes, day).newHere)).toEqual([['Nila'], ['Nila'], []]);
+    expect(getHome(getPerson('p11', yes)!, yes, '2026-12-23').newHere).toEqual([]);
+    expect(getHome(anita, yes, '2026-12-23').newHere).toEqual([]);
+  });
+
+  test('a new number: the last one asked for counts, and it ends when either person leaves', () => {
+    const asked = askNumber(askNumber(setup, anita, 'p1', '9811111111'), anita, 'p1', '9811111112');
+    expect(asked.listAsks).toHaveLength(1);
+    expect(getPerson('p1', asked)?.phone).toBe('9800000001');
+    const [{ id }] = asked.listAsks;
+    expect(getPerson('p1', answerList(asked, das, id, true))?.phone).toBe('9811111112');
+    expect(listAsks({ ...asked, movedOut: ['p1'] }, das)).toEqual([]);
+    expect(listAsks({ ...asked, movedOut: ['p2'] }, das)).toEqual([]);
+    for (const other of ['p2', 'p4']) expect(askNumber(setup, anita, other, '9811111111')).toBe(setup); // Her own is changed at once, a member's never.
+  });
+
+  test('a gate phone’s number', () => {
+    expect(askGateNumber(setup, sarah, 'g1', '9811111111')).toBe(setup);
+    expect(askGateNumber(setup, anita, 'g1', '9800000001')).toBe(setup);
+    const asked = askGateNumber(setup, anita, 'g1', '9811111111');
+    expect(findAccount('9800000003', asked)).toEqual({ kind: 'gate', id: 'g1' });
+    const yes = answerList(asked, das, asked.listAsks[0].id, true);
+    expect([findAccount('9800000003', yes), findAccount('9811111111', yes)]).toEqual([null, { kind: 'gate', id: 'g1' }]);
   });
 });
 
@@ -246,7 +303,9 @@ describe('changing a number and leaving the committee', () => {
   test('a committee member changes only their own, until they are off the committee', () => {
     expect(change('p4')).toBe(setup);
     expect(getPerson('p2', change('p2'))?.phone).toBe('9811111111');
-    const off = takeOff(setup, anita, 'p4');
+    expect(takeOff(setup, anita, 'p4')).toBe(setup); // Two must stay.
+    expect(takeOff({ ...setup, movedIn: [{ id: 'p11', name: 'Rahul', phone: '9811111112', flat: 'B-203', role: 'committee', kind: 'family' }] }, anita, 'p4').roles).toEqual({}); // And not two from one flat.
+    const off = takeOff({ ...setup, roles: { p6: 'committee' } }, anita, 'p4');
     expect(getPerson('p4', off)?.committee).toBe(false);
     expect(canChangePhone(anita, off, 'p4')).toBe(true);
   });
@@ -260,7 +319,9 @@ describe('changing a number and leaving the committee', () => {
   test('requests to join end with a new number, or when the one who asked leaves', () => {
     const asked = askToJoin(setup, anita, 'p6', '2026-12-23');
     expect(joinAsksToAnswer(change('p6', '9811111111', anita, asked), das)).toEqual([]);
-    expect(takeOff(asked, das, 'p2').joinAsks).toEqual([]);
+    const three = askNumber({ ...asked, roles: { p5: 'committee' } }, anita, 'p1', '9811111112');
+    expect(three.listAsks).toHaveLength(1);
+    expect([takeOff(three, das, 'p2').joinAsks, takeOff(three, das, 'p2').listAsks]).toEqual([[], []]);
     expect(change('p5', '9811111111', anita, asked).joinAsks).toHaveLength(1);
   });
 
@@ -289,6 +350,8 @@ describe('moving out', () => {
     expect(canMoveOut(anita, setup, 's2')).toBe(false); // Another society.
     expect(canMoveOut(anita, gone('p3'), 'p3')).toBe(false);
     expect(canMoveOut(anita, setup, 'p3')).toBe(true);
+    expect(canMoveOut(anita, setup, 'p4')).toBe(false); // Two must stay on the committee.
+    expect(canMoveOut(anita, { ...setup, roles: { p6: 'committee' } }, 'p4')).toBe(true);
   });
 
   test('someone else on the committee is then the one to call', () => {
@@ -563,7 +626,7 @@ describe('setting up a society', () => {
     const neighbour = { ...as(open, 's2'), flat: 'B-203' };
     expect(getCommittee(neighbour, setup)).toBeNull();
     expect(getLastReceipt(neighbour, setup)).toBeNull();
-    expect(getHome({ ...neighbour, flat: 'B-402' }, open)).toEqual({ secretaryName: 'Farida', phones: null, upi: null, missing: null, due: null, visitor: null });
+    expect(getHome({ ...neighbour, flat: 'B-402' }, open)).toEqual({ secretaryName: 'Farida', phones: null, upi: null, missing: null, due: null, visitor: null, newHere: [] });
   });
 });
 

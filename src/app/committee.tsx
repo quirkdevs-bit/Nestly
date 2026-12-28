@@ -11,6 +11,7 @@ import { nextBills } from '@/data/bills';
 import { requestsToAnswer } from '@/data/hall';
 import { unansweredProblems } from '@/data/problems';
 import { movesToConfirm } from '@/data/moving';
+import { listAsksToAnswer } from '@/data/list-asks';
 import { joinAsksToAnswer } from '@/data/sample';
 import { applyChecks, summarise } from '@/data/summary';
 import { useLanguage } from '@/i18n/language';
@@ -30,6 +31,7 @@ export default function CommitteeScreen() {
   const requests = requestsToAnswer(extras, person, todayIso()).length;
   const broken = unansweredProblems(extras, person).length;
   const joining = joinAsksToAnswer(setup, person).length;
+  const listing = listAsksToAnswer(setup, person).length;
   const leaving = movesToConfirm(extras, person, todayIso()).length;
   const next = billing && nextBills(billing.last, todayIso());
   const count = data.paymentsToCheck.length;
@@ -71,6 +73,7 @@ export default function CommitteeScreen() {
       )}
       <SafetyAlert />
       <View>
+        {listing > 0 && <ListRow label={t('New people and numbers')} note={t('{0} to answer', listing)} onPress={() => router.push('/second-yes')} />}
         {joining > 0 && <ListRow label={t('New committee members')} note={t('{0} to answer', joining)} onPress={() => router.push('/join')} />}
         {leaving > 0 && <ListRow label={t('Moving out')} note={t('{0} to confirm', leaving)} onPress={() => router.push('/move-outs')} />}
         <ListRow label={t('Not fully paid')} note={t('{0} flats, {1}', flats - paid, formatRupees(owed))} onPress={() => router.push('/dues')} />

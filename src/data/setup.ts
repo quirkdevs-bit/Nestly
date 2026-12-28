@@ -43,6 +43,8 @@ export const newSetup = (): Setup => ({
   movedOut: [],
   movedIn: [],
   joinAsks: [],
+  listAsks: [],
+  gates: null,
   guards: [
     { id: 'u1', name: 'Ramesh', pin: SAMPLE_PIN },
     { id: 'u2', name: 'Bikram', pin: SAMPLE_PIN },
@@ -80,6 +82,9 @@ export function findListed(setup: Setup, by: { id: string } | { phone: string })
   const listed = people.find((p) => ('id' in by ? p.id === by.id : p.phone === by.phone));
   return listed && (setup.open || listed.id === FIRST_PERSON) ? asPerson(people, listed, 'new') : null;
 }
+
+/** For how many days a home is told that someone was added to it. */
+export const NEW_DAYS = 7;
 
 export const looksLikeUpi = (id: string) => /^[a-z0-9._-]{2,256}@[a-z][a-z0-9]{1,63}$/i.test(id);
 

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 
-import { emptyProject, makeWorld, people } from './world.mjs';
+import { emptyProject, makeWorld, people, signIn } from './world.mjs';
 
 const w = await makeWorld();
-const { as, call, root, one, at, flat, person, upload, inWorld, ids } = w;
+const { as, call, agreed, root, one, at, flat, person, upload, inWorld, ids } = w;
 after(() => w.db.close());
 
 const rule = (name, run) => test(name, inWorld(run));
@@ -50,6 +50,7 @@ async function fill() {
   await bill();
   await pay();
   await call('farida', 'set_committee', await person('asha'), true);
+  await call('farida', 'add_home', await person('bimal'), await flat('A-103'), 'owner', false);
   await call('farida', 'finish_checking');
   await call('bimal', 'note_reminder', await flat('A-103'));
   await expense();
@@ -99,7 +100,7 @@ rule('2. A resident reads only their own flat', async () => {
   assert.equal(await count('tapan', 'bills'), 1);
   assert.equal(await count('rekha', 'payments'), 1);
   assert.equal(await count('tapan', 'payments'), 0);
-  for (const table of ['society_setup', 'upi_changes', 'committee_asks', 'earlier_dues', 'held_credits', 'reminders', 'changes', 'guards', 'shifts', 'gates']) assert.equal(await count('rekha', table), 0, table);
+  for (const table of ['society_setup', 'upi_changes', 'committee_asks', 'list_asks', 'earlier_dues', 'held_credits', 'reminders', 'changes', 'guards', 'shifts', 'gates']) assert.equal(await count('rekha', table), 0, table);
   assert.deepEqual((await as('tapan', 'select name from public.people order by 1')).map((p) => p.name), ['Asha', 'Bimal', 'Farida', 'Tapan']); // Own flat and the committee.
   assert.equal(await count('tapan', 'sign_ins'), 1);
   assert.deepEqual(await call('tapan', 'hall_times').then((r) => Object.keys([r].flat()[0])), ['day', 'part', 'state']);
@@ -149,6 +150,8 @@ rule('6. A gate sees no money, problems or numbers, except one for a waiting vis
   for (const table of tables.filter((x) => !['societies', 'flats', 'gates', 'guards', 'shifts', 'visits', 'helper_homes', 'helper_visits', 'water_times', 'water_supplies', 'sign_ins'].includes(x))) assert.equal(await count('gate', table), 0, table);
   assert.deepEqual((await as('gate', 'select phone from public.sign_ins')).map((s) => s.phone), [`91${people.gate}`]);
   const id = await visit();
+  assert.deepEqual(await as('gate', 'select * from public.number_to_call($1)', [id]), []); // The flat has a minute to answer in the app.
+  await at('2027-01-03T10:01');
   assert.equal((await as('gate', 'select * from public.number_to_call($1)', [id]))[0].phone, people.bimal);
   await call('rekha', 'answer_visit', id, true);
   assert.deepEqual(await as('gate', 'select * from public.number_to_call($1)', [id]), []);
@@ -179,7 +182,7 @@ rule('9. A new resident sees only what is unpaid from before', async () => {
   await visit('A-103');
   await call('farida', 'end_person', await person('tapan'));
   await at('2027-01-10T10:00');
-  await call('farida', 'add_person', 'Newcomer', '9600000001', await flat('A-103'), 'tenant', true);
+  await agreed('farida', 'bimal', 'add_person', 'Newcomer', '9600000001', await flat('A-103'), 'tenant', true);
   for (const table of ['bills', 'payments', 'receipts', 'visits', 'problems', 'guest_codes']) assert.equal(await count('stranger', table), 0, table);
   const [dues] = [await call('stranger', 'my_dues')].flat();
   assert.equal(Number(dues.owed), 500000);
@@ -191,7 +194,7 @@ rule('A new resident sees the last one’s payment only while it is being checke
   const id = await call('tapan', 'report_payment', await flat('A-103'), 500000, true);
   await call('farida', 'end_person', await person('tapan'));
   await at('2026-12-15T10:00');
-  await call('farida', 'add_person', 'Newcomer', '9600000001', await flat('A-103'), 'tenant', true);
+  await agreed('farida', 'bimal', 'add_person', 'Newcomer', '9600000001', await flat('A-103'), 'tenant', true);
   const state = async () => (await as('stranger', 'select payment from public.my_dues()'))[0].payment;
   assert.equal(await state(), 'waiting'); // Or they would pay it twice.
   assert.equal(await count('stranger', 'payments'), 0);
@@ -287,13 +290,14 @@ rule('23. Joining the committee needs a yes from a second member, in another fla
 });
 
 rule('Someone added for the committee waits as a resident', async () => {
-  await call('farida', 'add_person', 'Newcomer', '9600000001', await flat('A-103'), 'owner', true, true);
+  await agreed('farida', 'bimal', 'add_person', 'Newcomer', '9600000001', await flat('A-103'), 'owner', true, true);
   await refused(call('stranger', 'send_notice', 'Hello'), /not_allowed/);
   await call('bimal', 'answer_committee', await waitingAsk(), true);
   await call('stranger', 'send_notice', 'Hello');
 });
 
 rule('A request to join ends when either person leaves, the number changes, or it is taken back', async () => {
+  await joins('asha'); // So that two are left.
   const gone = async (end) => {
     await w.db.exec('savepoint ask');
     await call('farida', 'set_committee', await person('tapan'), true);
@@ -305,7 +309,7 @@ rule('A request to join ends when either person leaves, the number changes, or i
   await gone(async () => call('bimal', 'end_person', await person('tapan')));
   await gone(async () => call('bimal', 'end_person', await person('farida')));
   await gone(async () => call('bimal', 'set_committee', await person('farida'), false));
-  await gone(async () => call('farida', 'change_phone', await person('tapan'), '9600000001'));
+  await gone(async () => agreed('farida', 'bimal', 'change_phone', await person('tapan'), '9600000001'));
   await gone(async () => call('farida', 'set_committee', await person('tapan'), false));
 });
 
@@ -315,11 +319,16 @@ rule('Nobody takes over another committee member’s number', async () => {
   await call('stranger', 'send_notice', 'Hello');
 });
 
-rule('13. The last committee member stays', async () => {
-  await call('farida', 'set_committee', await person('bimal'), false);
-  await refused(call('farida', 'set_committee', await person('farida'), false), /last_committee_member/);
-  await refused(call('farida', 'end_person', await person('farida')), /last_committee_member/);
+rule('13. Two committee members who share no flat always stay', async () => {
+  const off = async (who) => call('farida', 'set_committee', await person(who), false);
+  await refused(off('bimal'), /last_committee_member/);
+  await refused(call('farida', 'end_person', await person('bimal')), /last_committee_member/);
+  await joins('rekha'); // She lives with Bimal, so the two of them could agree to nothing.
+  await refused(off('farida'), /last_committee_member/);
+  await off('bimal');
   await refused(call('bimal', 'send_notice', 'Hello'), /not_allowed/); // Access ended at once.
+  await call('farida', 'set_committee', await person('tapan'), true);
+  await call('rekha', 'answer_committee', await waitingAsk(), true);
 });
 
 test('14. Vendor links expire', { todo: 'vendor links are not built yet' });
@@ -473,7 +482,7 @@ const standing = async (name) => {
 };
 const tapanPays = async (amount) => call('tapan', 'report_payment', await flat('A-103'), amount, true);
 const leaves = async (who) => call('farida', 'end_person', await person(who));
-const newcomer = async (name = 'A-103') => call('farida', 'add_person', 'Newcomer', '9600000001', await flat(name), 'tenant', true);
+const newcomer = async (name = 'A-103') => agreed('farida', 'bimal', 'add_person', 'Newcomer', '9600000001', await flat(name), 'tenant', true);
 const newcomerOwes = async () => (await as('stranger', 'select owed::int, credit::int from public.my_dues()'))[0];
 
 rule('22. Credit stays with whoever paid it, never with the next resident', async () => {
@@ -506,6 +515,8 @@ rule('Credit stays with the flat while someone who lived there then, or who paid
   await pay(600000); // Rekha pays, Bimal lives there too.
   await leaves('rekha');
   assert.deepEqual(await standing('A-102'), [-100000]);
+  await call('farida', 'set_committee', await person('asha'), true);
+  await call('bimal', 'answer_committee', await waitingAsk(), true);
   await leaves('bimal');
   assert.deepEqual(await standing('A-102'), [0, 100000]);
   await call('farida', 'check_payment', await call('asha', 'report_payment', await flat('A-103'), 600000, true), true);
@@ -661,7 +672,7 @@ rule('Five wrong PINs or codes lock, and the count of tries is kept', async () =
 
 rule('A changed number closes the old phone at once, and one number is one person', async () => {
   await refused(call('farida', 'add_person', 'X', people.otherResident, await flat('A-101'), 'owner', true), /phone_taken/);
-  await call('farida', 'change_phone', await person('rekha'), '9600000001');
+  await agreed('farida', 'bimal', 'change_phone', await person('rekha'), '9600000001');
   assert.equal(await count('rekha', 'people'), 0);
   assert.ok((await count('stranger', 'people')) > 0);
 });
@@ -755,7 +766,7 @@ rule('People and guards: numbers, PINs and homes are checked', async () => {
   const a101 = await flat('A-101');
   await refused(call('farida', 'add_person', 'X', '12345', a101, 'owner', true), /wrong_phone/);
   await refused(call('farida', 'add_home', await person('farida'), a101, 'owner', true), /already_there/);
-  await call('farida', 'add_home', await person('farida'), await flat('A-103'), 'owner', false);
+  await agreed('farida', 'bimal', 'add_home', await person('farida'), await flat('A-103'), 'owner', false);
   assert.equal((await as('farida', 'select * from public.my_dues()')).length, 2);
   await refused(call('farida', 'add_guard', 'Bikram', '12'), /wrong_pin/);
   await refused(call('other', 'reset_pin', w.guard, '1111'), /no_such_guard/);
@@ -891,7 +902,7 @@ rule('Alerts reach only those who live in the flat, once, and end with a move or
   assert.deepEqual(await take(await log(6, a102)), []);
 
   await save('rekha');
-  await call('farida', 'change_phone', await person('rekha'), '9800000077');
+  await agreed('farida', 'bimal', 'change_phone', await person('rekha'), '9800000077');
   assert.deepEqual(await take(await log(7, a102)), []);
   assert.equal(await one('select count(*)::int from private.alert_phones where token = $1', [token('rekha')]), 0);
 
@@ -966,7 +977,8 @@ test('The made-up society for the online project loads once, opened and billed, 
 
     const reads = async (phone, sql) => {
       const id = await value(`insert into auth.users (phone, phone_confirmed_at) values ('91${phone}', now()) returning id`);
-      await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: id })]);
+      await signIn(db, id);
+      await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: id, session_id: id })]);
       await db.exec('set role authenticated');
       try { return await value(sql); } finally { await db.exec('reset role'); }
     };
@@ -989,7 +1001,8 @@ test('The made-up society that is not set up yet loads once, beside the other on
     await assert.rejects(db.exec(read('made-up-new-society')), /here already/);
     const seen = async (phone) => {
       const id = await value(`insert into auth.users (phone, phone_confirmed_at) values ('91${phone}', now()) returning id`);
-      await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: id })]);
+      await signIn(db, id);
+      await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: id, session_id: id })]);
       await db.exec('set role authenticated');
       try { return await value('select count(*)::int from public.flats'); } finally { await db.exec('reset role'); }
     };
@@ -1074,8 +1087,9 @@ rule('Daily help: ends with the people who added them', async () => {
   await refused(helperCame(), /no_such_helper/);
   assert.equal(await count('gate', 'helper_homes'), 0);
   // The next people in the flat start with nobody, and may add the same person.
-  await call('farida', 'add_person', 'Nila', '9800000077', await flat('A-103'), 'tenant', true, false);
+  await agreed('farida', 'bimal', 'add_person', 'Nila', '9800000077', await flat('A-103'), 'tenant', true, false);
   w.users.nila = (await root(`insert into auth.users (phone, phone_confirmed_at) values ('919800000077', now()) returning id`))[0].id;
+  await signIn(w.db, w.users.nila);
   assert.deepEqual([await count('nila', 'helper_homes'), await count('nila', 'helper_visits')], [0, 0]);
   await helper('nila', 'A-103');
   assert.deepEqual([await count('nila', 'helper_homes'), await count('nila', 'helper_visits')], [1, 0]);
@@ -1139,6 +1153,7 @@ rule('Emergency contact: one for each person, seen by nobody else', async () => 
   assert.deepEqual([await count('rekha', 'emergency_contacts'), await count('bimal', 'emergency_contacts')], [0, 1]);
   const left = `select count(*)::int from public.emergency_contacts`;
   assert.equal(await one(left), 1);
+  await joins('asha');
   await call('farida', 'end_person', await person('bimal')); // Moving out erases his.
   assert.equal(await one(left), 0);
 });
@@ -1267,7 +1282,7 @@ rule('Erasing: what is newer stays, for people who are still here and those who 
   await call('gate', 'start_shift', bikram, '1111');
   await visit('A-102', 'Newvisitor');
   await helperCame('9844444444');
-  await call('farida', 'change_phone', await person('asha'), '9866666666');
+  await agreed('farida', 'bimal', 'change_phone', await person('asha'), '9866666666');
   await call('farida', 'end_person', await person('rekha'));
   await call('farida', 'end_guard', bikram);
   await at('2027-12-12T03:00');
@@ -1487,7 +1502,9 @@ rule('Moving out: the committee confirms it from the last day on, never for its 
   const m = await call('rekha', 'ask_to_move', a102, true, '2026-12-20');
   await refused(call('farida', 'close_move', m), /too_early/);
   await at('2026-12-15T10:00');
-  const neha = await call('farida', 'add_person', 'Neha', '9877777777', a102, 'tenant', true, false);
+  await joins('asha');
+  await agreed('farida', 'asha', 'add_person', 'Neha', '9877777777', a102, 'tenant', true, false);
+  const neha = await one(`select person_id from public.sign_ins where phone = '919877777777'`);
   await at('2026-12-20T09:00');
   await refused(call('bimal', 'close_move', m), /own_flat/);
   for (const who of ['rekha', 'tapan', 'other']) await refused(call(who, 'close_move', m), /not_allowed|no_such_move/);
@@ -1510,7 +1527,7 @@ rule('Moving out: only one person leaves, a second flat stays theirs, and what t
   assert.deepEqual([await one('select count(*)::int from public.residences where flat_id = $1 and ended_on is null', [a102]), await count('rekha', 'flats')], [1, 0]);
 
   const tapan = await person('tapan');
-  await call('farida', 'add_home', tapan, a102, 'tenant', true);
+  await agreed('farida', 'bimal', 'add_home', tapan, a102, 'tenant', true);
   const m = await call('tapan', 'ask_to_move', a103, true, '2026-12-10', 'tapan@okbank');
   await call('farida', 'close_move', m);
   assert.equal(await one('select count(*)::int from public.residences where person_id = $1 and ended_on is null', [tapan]), 1);
@@ -1529,4 +1546,144 @@ rule('Moving out: ended another way it closes too, and after a year it is erased
   await at('2028-01-01T03:00');
   assert.equal((await erase()).move_outs, 1);
   assert.ok(!(await everything()).includes('tapan@okbank'));
+});
+
+// The security review of 28 December 2026 -----------------------------------------
+
+const listAsk = () => one(`select id from public.list_asks where state = 'waiting'`);
+
+rule('Nobody gets into a home through one committee member alone', async () => {
+  const [a103, farida, tapan] = [await flat('A-103'), await person('farida'), await person('tapan')];
+  await startShift();
+  await visit('A-103');
+  const ways = [
+    ['farida', () => call('farida', 'add_home', farida, a103, 'family', true)],
+    ['stranger', () => call('farida', 'add_person', 'Newcomer', '9600000001', a103, 'family', true)],
+    ['stranger', () => call('farida', 'change_phone', tapan, '9600000001')],
+  ];
+  for (const [who, way] of ways) {
+    await inStep(async () => {
+      await way();
+      await way(); // Asking twice is asking once.
+      const ask = await listAsk();
+      assert.equal(await count(who, 'visits'), 0);
+      await refused(call('farida', 'answer_list', ask, true), /needs_another_flat/);
+      for (const other of ['tapan', 'stranger', 'gate']) await refused(call(other, 'answer_list', ask, true), /not_allowed/);
+      await refused(call('other', 'answer_list', ask, true), /already_answered/);
+      await call('bimal', 'answer_list', ask, true);
+      await visit('A-103');
+      assert.ok((await count(who, 'visits')) > 0);
+      await refused(call('bimal', 'answer_list', ask, false), /already_answered/);
+      assert.deepEqual((await root('select name, phone from public.list_asks'))[0], { name: null, phone: null });
+    });
+  }
+  for (const end of [(ask) => call('bimal', 'answer_list', ask, false), (ask) => call('farida', 'take_back_list', ask), async () => call('bimal', 'end_person', tapan)]) {
+    await inStep(async () => {
+      await call('farida', 'change_phone', tapan, '9600000001');
+      const ask = await listAsk();
+      await end(ask);
+      await refused(call('bimal', 'answer_list', ask, true), /already_answered/);
+      assert.equal(await count('stranger', 'visits'), 0);
+    });
+  }
+});
+
+rule('What was asked is looked at again when it is agreed', async () => {
+  const [a102, a103, tapan] = [await flat('A-102'), await flat('A-103'), await person('tapan')];
+  await call('farida', 'change_phone', tapan, '9600000001');
+  await refused(call('farida', 'add_person', 'X', '9600000001', a103, 'owner', true), /phone_taken/); // Promised already.
+  await call('farida', 'change_phone', tapan, '9600000002'); // The newer number is the one that counts.
+  assert.equal(await one(`select count(*)::int from public.list_asks where state = 'waiting'`), 1);
+  await call('bimal', 'change_phone', await person('bimal'), '9600000002'); // Taken meanwhile.
+  w.users.bimalNow = (await root(`insert into auth.users (phone, phone_confirmed_at) values ('919600000002', now()) returning id`))[0].id;
+  await signIn(w.db, w.users.bimalNow);
+  await refused(call('bimalNow', 'answer_list', await listAsk(), true), /phone_taken/);
+  await call('bimalNow', 'answer_list', await listAsk(), false);
+  await call('farida', 'add_home', tapan, a102, 'tenant', true);
+  await refused(call('other', 'take_back_list', await listAsk()), /already_answered/);
+  await call('farida', 'end_person', tapan);
+  assert.equal(await one(`select count(*)::int from public.list_asks where state = 'waiting'`), 0);
+});
+
+rule('A lost phone is signed out at once, and a password opens nothing', async () => {
+  const second = '00000000-0000-4000-b000-000000000001';
+  const from = async (who, session, run) => {
+    w.sessions[who] = session;
+    try { return await run(); } finally { delete w.sessions[who]; }
+  };
+  const sees = (who, session) => from(who, session, () => count(who, 'flats'));
+  await signIn(w.db, w.users.tapan, second);
+  assert.ok((await sees('tapan', second)) > 0);
+  await call('tapan', 'sign_out_phones'); // His own others. The phone in his hand stays.
+  assert.equal(await sees('tapan', second), 0);
+  assert.ok((await count('tapan', 'flats')) > 0);
+
+  await refused(call('rekha', 'sign_out_phones', await person('tapan')), /not_allowed/);
+  await refused(call('other', 'sign_out_phones', await person('tapan')), /no_such_person/);
+  await refused(call('gate', 'sign_out_phones'), /not_allowed/);
+  await call('farida', 'sign_out_phones', await person('tapan'));
+  assert.equal(await count('tapan', 'flats'), 0);
+  await signIn(w.db, w.users.tapan, second);
+  assert.ok((await sees('tapan', second)) > 0); // With a new code, as before.
+  assert.equal((await as('farida', `select 1 from public.changes where action = 'signed out'`)).length, 2);
+
+  const password = '00000000-0000-4000-b000-000000000002';
+  await signIn(w.db, w.users.tapan, password, 'password');
+  assert.equal(await sees('tapan', password), 0);
+  assert.equal(await sees('tapan', w.users.rekha), 0); // Somebody else's sign-in.
+});
+
+rule('A lost gate phone: signed out by one, given a new number by two', async () => {
+  const gate = await one('select gate_id from public.sign_ins where phone = $1', [`91${people.gate}`]);
+  await startShift();
+  await refused(call('rekha', 'sign_out_gate', gate), /not_allowed/);
+  await refused(call('other', 'sign_out_gate', gate), /no_such_gate/);
+  await refused(call('other', 'change_gate_phone', gate, '9600000001'), /no_such_gate/);
+  await call('farida', 'sign_out_gate', gate);
+  assert.equal(await count('gate', 'flats'), 0);
+  assert.equal(await one('select count(*)::int from public.shifts where ended_at is null'), 0);
+  await call('farida', 'change_gate_phone', gate, '9600000001');
+  await call('farida', 'change_gate_phone', gate, '9600000001');
+  assert.equal(await count('stranger', 'gates'), 0);
+  await refused(call('farida', 'answer_list', await listAsk(), true), /needs_another_flat/);
+  await call('bimal', 'answer_list', await listAsk(), true);
+  assert.equal(await call('stranger', 'start_shift', w.guard, '1234'), 'ok');
+});
+
+rule('Limits: long words, many reports, photos and hall bookings', async () => {
+  const a103 = await flat('A-103');
+  const report = (words = 'x') => call('tapan', 'report_problem', a103, 'Water', 'flat', words);
+  await refused(report('x'.repeat(301)), /problems/);
+  for (let i = 0; i < 20; i++) await report('x'.repeat(300));
+  await refused(report(), /too_many/);
+  await call('rekha', 'report_problem', await flat('A-102'), 'Water', 'flat', ''); // Another flat's day is its own.
+  await at('2026-12-11T10:00');
+  await report();
+  for (let i = 0; i < 40; i++) await upload('tapan', 'problems', `${ids.green}/${a103}/${i}.jpg`);
+  await refused(upload('tapan', 'problems', `${ids.green}/${a103}/41.jpg`), /row-level security/);
+  await upload('rekha', 'problems', `${ids.green}/${await flat('A-102')}/1.jpg`);
+  await call('farida', 'set_hall', true, 0);
+  const ask = (day) => call('tapan', 'ask_for_hall', a103, day, 'evening', 'Birthday');
+  for (const day of ['2026-12-20', '2026-12-21', '2026-12-22']) await ask(day);
+  await refused(ask('2026-12-23'), /too_many/);
+  await at('2026-12-21T10:00');
+  await ask('2026-12-23');
+});
+
+rule('A visitor of days ago can’t be answered', async () => {
+  await startShift();
+  const id = await visit();
+  await at('2026-12-11T10:01');
+  await refused(call('rekha', 'answer_visit', id, true), /too_late/);
+  await refused(call('rekha', 'leave_at_gate', id), /too_late/);
+});
+
+rule('Erasing: a request about people goes after a year, answered or not', async () => {
+  await call('farida', 'change_phone', await person('tapan'), '9611111112');
+  await at('2027-12-09T03:00');
+  assert.equal((await erase()).list_asks, 0);
+  assert.ok((await everything()).includes('9611111112'));
+  await at('2027-12-12T03:00');
+  assert.equal((await erase()).list_asks, 1);
+  assert.ok(!(await everything()).includes('9611111112'));
 });

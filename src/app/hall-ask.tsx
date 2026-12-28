@@ -49,6 +49,7 @@ export default function HallAskScreen() {
     const saved = await shared.askForHall({ date, part: known, reason: why });
     setBusy(false);
     if (saved === 'sent') return setSent(true);
+    if (saved === 'many') return setProblem(t('Your flat already has 3 bookings or requests. Cancel one first.'));
     if (saved === 'away') return setProblem(t('Nestly can’t be reached. Check the internet and try again.'));
     show(t('Another flat asked for this time first. Please choose another.'));
     router.dismissTo('/hall');

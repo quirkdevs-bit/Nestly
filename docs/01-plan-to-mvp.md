@@ -363,7 +363,9 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 - The committee can still record a move itself under People, such as for someone who leaves early or doesn't use the app.
 - Not built: an alert to the committee's phones, changing the day without taking it back first, a no-dues letter, and choosing between two flats. Dues don't block a move: they stay with the flat.
 
-**Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
+**Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Since 29 December 2026 two members from different flats must always stay, so a committee can't be left with nobody to agree. Still open: in a committee of two, a member who has lost their number for good needs the Nestly team, unless a third member joins first.
+
+**A second yes for homes and numbers (29 December 2026, on the project):** whoever is on a home's list, or holds a number on it, sees its visitors and can let people in. So once a society is open, one committee member asks and a second one, from another flat, agrees before someone is added or a number changes, a gate phone's too. The home is told for a week who was added. A lost phone can be signed out by one member, or by the person themself. Details are in [03-server.md](03-server.md).
 
 **New phone numbers (25 December 2026):** the committee changes a resident's number under People. A committee member changes only their own. If they have lost the old one, another member takes them off the committee, changes it, and asks for them to join again.
 

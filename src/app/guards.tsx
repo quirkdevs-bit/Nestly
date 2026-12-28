@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import { BackButton, Body, Button, Heading, ListRow, Screen } from '@/components/ui';
-import { getGuards } from '@/data/sample';
+import { listAsks } from '@/data/list-asks';
+import { getGatePhones, getGuards } from '@/data/sample';
 import { goBack } from '@/go-back';
 import { useLanguage } from '@/i18n/language';
 import { useSession } from '@/session';
@@ -13,6 +14,7 @@ export default function GuardsScreen() {
   const { person, setup, setNewPerson, privacy } = useSession();
   if (!person) return null;
   const guards = getGuards(person, setup);
+  const waiting = listAsks(setup, person);
   const add = () => {
     setNewPerson({ role: 'guard' });
     router.push('/person-name');
@@ -29,6 +31,11 @@ export default function GuardsScreen() {
         ))}
       </View>
       {!guards.length && <Body>{t('There are no guards yet. Nobody can use the gate phone.')}</Body>}
+      <View>
+        {getGatePhones(person, setup).map(({ id, number }) => (
+          <ListRow key={id} label={t('Phone at Gate {0}', number)} note={waiting.some((a) => a.gate === id) ? t('Waiting for another member’s yes') : undefined} onPress={() => router.push({ pathname: '/gate-phone', params: { id } })} />
+        ))}
+      </View>
     </Screen>
   );
 }

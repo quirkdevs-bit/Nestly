@@ -209,15 +209,29 @@ jest.mock('@/server', () => {
         const { people, sign_ins, residences, committee_members: members, committee_asks: asks, held_credits: held } = state.tables;
         if (name === 'add_person' || name === 'change_phone') {
           if (sign_ins.some((s) => s.phone === `91${a.p_phone}`)) return wrong('phone_taken');
-          if (name === 'change_phone') sign_ins.find((s) => s.person_id === a.p_person)!.phone = `91${a.p_phone}`;
+          if (name === 'change_phone' && a.p_person === me) sign_ins.find((s) => s.person_id === a.p_person)!.phone = `91${a.p_phone}`;
         }
-        if (name === 'add_person') {
+        const opened = !('opened_at' in state.tables.societies[0]) || !!state.tables.societies[0].opened_at;
+        const lists = state.tables.list_asks;
+        const wish = (row: Record<string, unknown>) => {
+          const same = lists.find((l) => l.state === 'waiting' && l.phone === row.phone);
+          if (!same) lists.push({ id: `l${lists.length}`, person_id: null, gate_id: null, name: null, kind: null, committee: false, flats: null, asked_by: me, asked_at: at, state: 'waiting', ...row });
+        };
+        if (name === 'add_person' && opened) wish({ what: 'home', name: a.p_name, phone: a.p_phone, kind: a.p_kind, committee: a.p_committee, flats: { name: state.tables.flats.find((f) => f.id === a.p_flat)!.name } });
+        if (name === 'change_phone' && a.p_person !== me) wish({ what: 'phone', person_id: a.p_person, phone: a.p_phone });
+        if (name === 'change_gate_phone') wish({ what: 'gate', gate_id: a.p_gate, phone: a.p_phone });
+        if (name === 'answer_list' || name === 'take_back_list') {
+          const ask = lists.find((l) => l.id === a.p_ask)!;
+          if (ask.state !== 'waiting') return wrong('already_answered');
+          Object.assign(ask, { state: name === 'take_back_list' ? 'withdrawn' : a.p_yes ? 'agreed' : 'refused', answered_by: me });
+          if (a.p_yes && ask.what === 'phone') sign_ins.find((s) => s.person_id === ask.person_id)!.phone = `91${ask.phone}`;
+        }
+        if (name === 'add_person' && !opened) {
           const id = `new${people.length}`;
           people.push({ id, name: a.p_name, society_id: 's1' });
           sign_ins.push({ phone: `91${a.p_phone}`, person_id: id, gate_id: null });
           residences.push({ person_id: id, flat_id: a.p_flat, kind: a.p_kind, lives_here: true, first_day: '2026-12-26', flats: { name: state.tables.flats.find((f) => f.id === a.p_flat)!.name } });
-          if (a.p_committee && 'opened_at' in state.tables.societies[0] && !state.tables.societies[0].opened_at) members.push({ id: 'n', person_id: id });
-          else if (a.p_committee) asks.push({ id: `a${asks.length}`, person_id: id, asked_by: me, asked_at: at, state: 'waiting' });
+          if (a.p_committee) members.push({ id: 'n', person_id: id });
         }
         if (name === 'end_person') {
           const i = residences.findIndex((x) => x.person_id === a.p_person);
@@ -412,6 +426,7 @@ beforeEach(() => {
       bills: [{ flat_id: 'f1', month: '2026-12-01', amount: 500000, sent_at: '2026-12-26T05:00:00+00:00' }],
       committee_members: [],
       committee_asks: [],
+      list_asks: [],
       held_credits: [],
       society_setup: [],
       statements: [],
@@ -1825,12 +1840,15 @@ describe('people', () => {
     expect(screen.getByText(/can’t be reached/)).toBeTruthy();
     await later();
     await tap('Add');
-    expect(screen.getByText('Nila is added')).toBeTruthy();
-    expect(state.tables.people.filter((p) => p.name === 'Nila')).toHaveLength(1);
+    expect(screen.getByText('Nila is not added yet')).toBeTruthy();
+    expect(state.tables.list_asks).toHaveLength(1);
     expect(made('add_person').at(-1)).toEqual({ p_name: 'Nila', p_phone: '9811111111', p_flat: 'f3', p_kind: 'owner', p_lives_here: true, p_committee: true });
     await later();
     await tap('Done');
-    expect(screen.getByText('Nila, A-102')).toBeTruthy();
+    await tap(/^Nila, A-102/);
+    await tap('Take this request back'); // By whoever asked, who can't say yes.
+    expect(screen).toHavePathname('/residents');
+    expect(screen.queryByText('Nila, A-102')).toBeNull();
   });
 
   test('moving out says what must be paid back, and that is written down', async () => {
@@ -1873,7 +1891,9 @@ describe('people', () => {
     await tap('Yes, change it');
     await later();
     await tap('Yes, change it');
-    expect(screen.getByText('Omar has a new number')).toBeTruthy();
+    expect(screen.getByText('Omar keeps the old number for now')).toBeTruthy();
+    expect(state.tables.list_asks).toHaveLength(1);
+    expect(state.tables.sign_ins.some((s) => s.phone === '919800000201')).toBe(true);
     await go('/resident-phone?id=x2');
     await type('9811111112');
     await tap('Next');
@@ -1883,6 +1903,83 @@ describe('people', () => {
     await later();
     await tap('Sign in again');
     expect(screen).toHavePathname('/');
+  });
+
+  test('the second yes for a new number counts once, though the answer was lost', async () => {
+    state.tables.committee_members.push({ id: 'c2', person_id: 'x1' });
+    const ask = (id: string, more: object) => ({ id, person_id: null, gate_id: null, name: null, kind: null, committee: false, flats: null, asked_by: 'x1', asked_at: '2026-12-26T06:00:00+00:00', state: 'waiting', ...more });
+    state.tables.list_asks = [ask('l1', { what: 'phone', person_id: 'x3', phone: '9811111111' }), ask('l2', { what: 'home', name: 'Nila', phone: '9811111112', kind: 'tenant', flats: { name: 'A-102' } })];
+    await signIn('9800000002');
+    await go('/second-yes');
+    expect(screen.getByText('Should Omar have a new number?')).toBeTruthy();
+    expect(screen.getByText(/^New number: 98111.11111 Old number: 98000.00201$/)).toBeTruthy();
+    state.lost = 'answer_list';
+    await tap('Yes, change it');
+    expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+    await later();
+    await tap('Yes, change it');
+    expect(screen.getByText('Omar has a new number')).toBeTruthy();
+    await later();
+    await tap('Next');
+    await later();
+    expect(screen.getByText('Should Nila be added to A-102?')).toBeTruthy();
+    expect(screen.getByText(/^Living in A-102 now: Omar/)).toBeTruthy();
+    state.refuse.answer_list = 'phone_taken';
+    await tap('Yes, add them');
+    expect(screen.getByText('This number is already on the list.')).toBeTruthy();
+    state.refuse = {};
+    await later();
+    await tap('No, do not add them');
+    expect(screen.getByText('Nila is not added')).toBeTruthy();
+  });
+
+  test('a lost phone is signed out: one’s own, someone else’s and the gate’s', async () => {
+    state.tables.gates = [{ id: 'g1', number: 1 }];
+    await signIn('9800000001');
+    await go('/me');
+    await tap('I lost a phone');
+    state.down = true;
+    await tap('Yes, sign out');
+    expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+    state.down = false;
+    await later();
+    await tap('Yes, sign out');
+    expect(made('sign_out_phones').at(-1)).toEqual({});
+    await go('/lost-phone?id=x3'); // Not for a resident.
+    expect(screen).toHavePathname('/me');
+    await tap('Sign out');
+
+    await signIn('9800000002');
+    await go('/resident?id=x3');
+    await tap('Their phone is lost');
+    await later();
+    await tap('Yes, sign out');
+    expect(made('sign_out_phones').at(-1)).toEqual({ p_person: 'x3' });
+    await go('/guards');
+    await tap('Phone at Gate 1');
+    await tap('This phone is lost');
+    await later();
+    await tap('Yes, sign out');
+    expect(made('sign_out_gate')).toEqual([{ p_gate: 'g1' }]);
+    await later();
+    await tap('Change phone number');
+    await type('9811111113');
+    await tap('Next');
+    await later();
+    await tap('Yes, change it');
+    expect(screen.getByText('Gate 1 keeps the old number for now')).toBeTruthy();
+    expect(state.tables.list_asks[0]).toMatchObject({ what: 'gate', gate_id: 'g1', phone: '9811111113' });
+  });
+
+  test('a home is told who was added to it lately', async () => {
+    const added = (person_id: string, first_day: string) => ({ person_id, flat_id: 'f1', kind: 'family', lives_here: true, first_day, flats: { name: 'B-402' } });
+    const days = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    state.tables.residences.push(added('x3', days(2)));
+    await signIn('9800000001');
+    expect(screen.getByText('New in your home: Omar')).toBeTruthy();
+    state.tables.residences.at(-1)!.first_day = days(12);
+    await act(async () => void (await jest.advanceTimersByTimeAsync(61_000)));
+    expect(screen.queryByText(/^New in your home/)).toBeNull();
   });
 
   test('asking for someone to join, and taking it back', async () => {
@@ -1901,12 +1998,18 @@ describe('people', () => {
     await later();
     await tap('Take this request back');
     expect(button('Put on the committee')).toBeTruthy();
+    await go('/resident?id=x1'); // One of only two.
+    expect(screen.getByText(/^Two committee members from different flats must always stay/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Take off the committee' })).toBeNull();
+    state.tables.committee_members.push({ id: 'c3', person_id: 'x3' });
+    await go('/me');
+    await act(async () => void (await jest.advanceTimersByTimeAsync(61_000)));
     await go('/resident?id=x1');
     await later();
     await tap('Take off the committee');
     await later();
     await tap('Yes, take them off');
-    expect(state.tables.committee_members).toHaveLength(1);
+    expect(state.tables.committee_members.some((m) => m.person_id === 'x1')).toBe(false);
   });
 
   test('the second yes counts once, though the answer was lost', async () => {

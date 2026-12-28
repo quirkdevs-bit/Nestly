@@ -16,10 +16,12 @@ const SUPABASE = `
   create schema auth; grant usage on schema auth to anon, authenticated, service_role;
   create table auth.users (id uuid primary key default gen_random_uuid(), phone text unique, phone_confirmed_at timestamptz, created_at timestamptz default now());
   create table auth.audit_log_entries (id uuid primary key default gen_random_uuid(), payload json, created_at timestamptz);
+  create table auth.sessions (id uuid primary key, user_id uuid not null references auth.users on delete cascade);
+  create table auth.mfa_amr_claims (id uuid primary key, session_id uuid not null references auth.sessions on delete cascade, authentication_method text not null, created_at timestamptz not null, updated_at timestamptz not null, unique (session_id, authentication_method));
   create function auth.uid() returns uuid language sql stable as $$ select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid $$;
   create schema storage; grant usage on schema storage to anon, authenticated, service_role;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets, name text, unique (bucket_id, name));
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets, name text, created_at timestamptz not null default now(), unique (bucket_id, name));
   alter table storage.objects enable row level security;
   grant all on storage.objects to anon, authenticated, service_role;
   create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
@@ -46,6 +48,12 @@ export const people = {
   otherGate: '9700000900',
 };
 
+/** Signs someone in, with a code unless told otherwise. Their first sign-in has the same id as they do. */
+export async function signIn(db, user, session = user, method = 'otp') {
+  await db.query('insert into auth.sessions values ($1, $2)', [session, user]);
+  await db.query('insert into auth.mfa_amr_claims values (gen_random_uuid(), $1, $2, now(), now())', [session, method]);
+}
+
 /** The database as it is on a new project: built, with nobody in it. */
 export async function emptyProject() {
   const db = await PGlite.create({ extensions: { pgcrypto } });
@@ -61,14 +69,19 @@ export async function makeWorld() {
   const users = {};
   for (const [name, phone] of Object.entries(people)) {
     users[name] = (await db.query('insert into auth.users (phone, phone_confirmed_at) values ($1, now()) returning id', [`91${phone}`])).rows[0].id;
+    await signIn(db, users[name]);
   }
   users.stranger = (await db.query(`insert into auth.users (phone, phone_confirmed_at) values ('919600000001', now()) returning id`)).rows[0].id;
+  await signIn(db, users.stranger);
+
+  /** Another sign-in than the first, by person: a second phone. */
+  const sessions = {};
 
   /** Runs one statement as one of the people, or signed out. A refused statement leaves nothing behind. */
   const as = async (who, sql, params = []) => {
     await db.exec('savepoint step');
     try {
-      await db.query(`select set_config('request.jwt.claims', $1, true)`, [who === 'anon' ? '' : JSON.stringify({ sub: users[who] })]);
+      await db.query(`select set_config('request.jwt.claims', $1, true)`, [who === 'anon' ? '' : JSON.stringify({ sub: users[who], session_id: sessions[who] ?? users[who] })]);
       await db.exec(`set local role ${who === 'anon' ? 'anon' : 'authenticated'}`);
       const { rows } = await db.query(sql, params);
       await db.exec(`reset role; release savepoint step`);
@@ -82,6 +95,11 @@ export async function makeWorld() {
   const call = async (who, action, ...args) => {
     const rows = await as(who, `select * from public.${action}(${args.map((_, i) => `$${i + 1}`).join(', ')})`, args);
     return rows.length === 1 && Object.keys(rows[0]).length === 1 ? Object.values(rows[0])[0] : rows;
+  };
+  /** One member asks, a second from another flat agrees. For what needs two in an open society. */
+  const agreed = async (first, second, action, ...args) => {
+    await call(first, action, ...args);
+    await call(second, 'answer_list', await one(`select id from public.list_asks where state = 'waiting' order by asked_at desc, id limit 1`), true);
   };
   const root = async (sql, params = []) => (await db.query(sql, params)).rows;
   const one = async (sql, params) => Object.values((await root(sql, params))[0])[0];
@@ -128,5 +146,5 @@ export async function makeWorld() {
       await db.exec('rollback');
     }
   };
-  return { db, users, as, call, root, one, at, flat, person, upload, inWorld, ids, guard };
+  return { db, users, sessions, agreed, as, call, root, one, at, flat, person, upload, inWorld, ids, guard };
 }

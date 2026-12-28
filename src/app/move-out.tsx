@@ -6,7 +6,7 @@ import { useMessage } from '@/components/message';
 import { BackButton, Body, Button, Footer, Heading, Problem, Screen } from '@/components/ui';
 import { creditOf, creditToHold } from '@/data/credits';
 import { canConfirm, leavers, openMoves } from '@/data/moving';
-import { getPeople } from '@/data/sample';
+import { enoughWithout, getPeople } from '@/data/sample';
 import { applyChecks } from '@/data/summary';
 import type { MoveOut } from '@/data/types';
 import { goBack } from '@/go-back';
@@ -52,7 +52,9 @@ export default function MoveOutScreen() {
   const people = getPeople(person, setup);
   const leaving = leavers(people, move);
   const { flat, lastDay } = move;
-  const ready = canConfirm(person, move, todayIso());
+  const due = canConfirm(person, move, todayIso());
+  const enough = !!sending || enoughWithout(setup, person, leaving.map((p) => p.id));
+  const ready = due && enough;
   const confirm = once(async () => {
     if (sending) return;
     setSending({ move, names: leaving.map((p) => p.name) });
@@ -88,8 +90,9 @@ export default function MoveOutScreen() {
       {person.flat === flat ? (
         <Body style={{ color: colors.ink }}>{t('Someone from another flat must confirm this.')}</Body>
       ) : (
-        !ready && <Body style={{ color: colors.ink }}>{t('You can confirm it from that day on. If they leave earlier, find them under “People”.')}</Body>
+        !due && <Body style={{ color: colors.ink }}>{t('You can confirm it from that day on. If they leave earlier, find them under “People”.')}</Body>
       )}
+      {due && !enough && <Body style={{ color: colors.ink }}>{t('Two committee members from different flats must always stay. Put someone else on the committee before you confirm this.')}</Body>}
       {owed > 0 && <Body style={{ color: colors.ink }}>{t('{0} still owes {1}. That stays with the flat.', flat, formatRupees(owed))}</Body>}
       {online && !owed && <Body style={{ color: colors.ink }}>{t('If they paid too much, the society must pay it back to them. Nestly tells you once you confirm.')}</Body>}
       {credit > 0 && (

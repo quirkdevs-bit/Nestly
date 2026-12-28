@@ -4,14 +4,14 @@ import { View } from 'react-native';
 
 import { NumberEntry } from '@/components/keypad';
 import { BackButton, Body, Button, Footer, Heading, Problem, Screen } from '@/components/ui';
-import { canChangePhone, getPeople, looksLikeMobile, phoneTaken } from '@/data/sample';
+import { canChangePhone, getGatePhones, getPeople, looksLikeMobile, phoneTaken, someoneCanAgree } from '@/data/sample';
 import { goBack } from '@/go-back';
 import { useLanguage } from '@/i18n/language';
 import { useSession } from '@/session';
 import { colors, fonts } from '@/theme';
 import { useOnce } from '@/use-once';
 
-/** A new number for someone on the list, read back before it is saved: with a wrong one they could not sign in. */
+/** A new number for someone on the list or a gate, read back before it is sent: with a wrong one they could not sign in. All but one's own wait for a second member. */
 export default function ResidentPhoneScreen() {
   const { t } = useLanguage();
   const { person, online, setup, shared, signOut } = useSession();
@@ -22,17 +22,20 @@ export default function ResidentPhoneScreen() {
   const [step, setStep] = useState<'type' | 'check' | 'done'>('type');
   const once = useOnce();
   const listed = person && getPeople(person, setup).find((p) => p.id === id);
-  if (!person || !listed || (!busy && !canChangePhone(person, setup, id))) return <Redirect href="/residents" />;
-  const { name } = listed;
+  const gate = person && getGatePhones(person, setup).find((g) => g.id === id);
+  if (!person || !(gate || (listed && (busy || canChangePhone(person, setup, id))))) return <Redirect href="/residents" />;
+  const name = gate ? t('Gate {0}', gate.number) : listed!.name;
   const own = id === person.id;
   const shown = `${phone.slice(0, 5)}\u00a0${phone.slice(5)}`;
 
   if (step === 'done') {
     return (
-      <Screen footer={<Footer><Button label={own ? t('Sign in again') : t('Done')} onPress={once(() => (own ? signOut() : router.dismissTo('/residents')))} /></Footer>}>
+      <Screen footer={<Footer><Button label={own ? t('Sign in again') : t('Done')} onPress={once(() => (own ? signOut() : router.dismissTo(gate ? '/guards' : '/residents')))} /></Footer>}>
         <View style={{ height: 40 }} />
-        <Heading style={{ fontSize: 40, lineHeight: 52 }}>{own ? t('Your number is changed') : t('{0} has a new number', name)}</Heading>
-        <Body style={{ fontSize: 22, lineHeight: 31 }}>{own ? t('Sign in with {0} from now on.', shown) : t('They can now sign in with {0}.', shown)}</Body>
+        <Heading style={{ fontSize: 40, lineHeight: 52 }}>{own ? t('Your number is changed') : t('{0} keeps the old number for now', name)}</Heading>
+        <Body style={{ fontSize: 22, lineHeight: 31 }}>{own ? t('Sign in with {0} from now on.', shown) : someoneCanAgree(setup, person, person.id) ? t('Another committee member, from another flat, must agree first.') : t('Nobody else on the committee can agree. Call the Nestly team.')}</Body>
+        {!own && <Body style={{ fontSize: 22, lineHeight: 31 }}>{t('If the old phone is lost, sign it out now.')}</Body>}
+        {!own && <Button kind="other" label={t(gate ? 'This phone is lost' : 'Their phone is lost')} onPress={once(() => router.push({ pathname: '/lost-phone', params: gate ? { gate: id } : { id } }))} />}
       </Screen>
     );
   }
@@ -42,9 +45,9 @@ export default function ResidentPhoneScreen() {
       if (busy) return;
       setBusy(true);
       setProblem('');
-      const saved = await shared.changePhone(id, phone);
+      const saved = await (gate ? shared.changeGatePhone : shared.changePhone)(id, phone);
       setBusy(false);
-      if (saved === 'saved') return setStep('done');
+      if (saved === 'saved' || saved === 'asked') return setStep('done');
       if (saved === 'phone') setStep('type');
       setProblem(saved === 'phone' ? t('This number is already on the list.') : saved === 'taken' ? t('Their number can’t be changed now. Look at their page again.') : t('Nestly can’t be reached. Check the internet and try again.'));
     });
@@ -65,8 +68,8 @@ export default function ResidentPhoneScreen() {
         <BackButton onPress={again} />
         <Heading>{own ? t('Is this your new number?') : t('Is this {0}’s new number?', name)}</Heading>
         <Body style={{ fontFamily: fonts.strong, fontSize: 30, lineHeight: 42, color: colors.ink }}>{shown}</Body>
-        <Body style={{ color: colors.ink }}>{t('The old number stops working at once.')}</Body>
-        <Body>{own ? t('You will have to sign in again.') : t('Make sure it is really them who asked. Speak to them first.')}</Body>
+        <Body style={{ color: colors.ink }}>{own ? t('The old number stops working at once.') : t('The old number stops working when another member agrees.')}</Body>
+        {!gate && <Body>{own ? t('You will have to sign in again.') : t('Make sure it is really them who asked. Speak to them first.')}</Body>}
       </Screen>
     );
   }

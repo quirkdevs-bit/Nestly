@@ -44,7 +44,7 @@ export default function ProblemTellScreen() {
     const saved = await shared.report({ kind, where, words, photo });
     setBusy(false);
     if (saved === 'sent') setSent(true);
-    else setProblem(t(saved === 'photo' ? 'This photo can’t be sent. Take it away, or use another one.' : 'Nestly can’t be reached. Check the internet and try again.'));
+    else setProblem(t(saved === 'many' ? 'Your flat has sent many reports today. Send this one tomorrow, or call the committee.' : saved === 'photo' ? 'This photo can’t be sent. Take it away, or use another one.' : 'Nestly can’t be reached. Check the internet and try again.'));
   });
 
   return (

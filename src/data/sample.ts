@@ -2,9 +2,9 @@ import { addDays, todayIso, localIso } from '@/i18n/translate';
 
 import { isOwn } from './own';
 import { dueFor, lastReceipt, missingAmount, reached, paymentsFor } from './payments';
-import { asPerson, billedTo, findListed, lastBilled, listedNow, newBlocks, newFlats, newSetup, stillHere } from './setup';
+import { asPerson, billedTo, findListed, lastBilled, listedNow, NEW_DAYS, newBlocks, newFlats, newSetup, stillHere } from './setup';
 import { foundIn } from './summary';
-import type { Checks, CommitteeData, ExpectedGuest, FlatAnswer, Gate, HomeData, ListedPerson, PaymentToCheck, Person, Receipt, Setup, Visit, Visitor } from './types';
+import type { Checks, CommitteeData, ExpectedGuest, FlatAnswer, Gate, GatePhone, HomeData, ListedPerson, PaymentToCheck, Person, Receipt, Setup, Visit, Visitor } from './types';
 
 // MADE-UP DATA. Nothing here is a real person, flat or payment.
 // Supabase replaces this file; the screens only use the functions exported below.
@@ -59,6 +59,8 @@ const payments: PaymentToCheck[] = [
   { id: 'm3', flat: 'B-503', paidBy: 'Meera', amount: MONTHLY, reportedAt: '2026-12-23T09:12', reference: '6355 2190 8476', why: null },
 ];
 
+const gatePhone = ({ phones }: Pick<Setup, 'phones'>, { id, phone }: Pick<Gate, 'id' | 'phone'>) => phones[id] ?? phone;
+
 export type Account = { kind: 'person'; id: string } | { kind: 'gate'; id: string };
 
 const running = (setup: Setup) => stillHere(setup, [...people, ...setup.movedIn]);
@@ -78,18 +80,18 @@ export function whoToRemind(people: ListedPerson[], flat: string) {
 }
 
 /** Someone the committee may move out. Not themselves: another member does that, so the committee is never left empty. Moving out ends everything, so not someone who has another flat. */
-export const canMoveOut = (person: Person, setup: Setup, id: string) => id !== person.id && getPeople(person, setup).some((p) => p.id === id && !p.otherFlats);
+export const canMoveOut = (person: Person, setup: Setup, id: string) => id !== person.id && getPeople(person, setup).some((p) => p.id === id && !p.otherFlats) && enoughWithout(setup, person, [id]);
 
 /** The account for a phone number the society has listed, or null. */
 export function findAccount(phone: string, setup: Setup): Account | null {
   const person = running(setup).find((p) => p.phone === phone) ?? findListed(setup, { phone });
   if (person) return { kind: 'person', id: person.id };
-  const gate = gates.find((g) => g.phone === phone);
+  const gate = gates.find((g) => gatePhone(setup, g) === phone);
   return gate ? { kind: 'gate', id: gate.id } : null;
 }
 
-/** One phone number is one person, even across societies and gates. Online this knows only the society's own list, and the server decides. */
-export const phoneTaken = (phone: string, setup: Setup, online = false) => listedNow(setup).some((p) => p.phone === phone) || (!online && !!findAccount(phone, setup));
+/** One phone number is one person, even across societies and gates. Nor is it promised to two. Online this knows only the society's own list, and the server decides. */
+export const phoneTaken = (phone: string, setup: Setup, online = false) => listedNow(setup).some((p) => p.phone === phone) || setup.listAsks.some((a) => a.phone === phone) || (!online && !!findAccount(phone, setup));
 
 /** Indian mobile numbers start with 6 to 9. */
 export const looksLikeMobile = (phone: string) => /^[6-9][0-9]{9}$/.test(phone);
@@ -108,14 +110,25 @@ export const joinAsks = (setup: Setup, person: Person) => {
 };
 
 /** Never the one who asked, or anyone in their flat: that would be one person deciding alone. */
-const mayAnswer = (p: Pick<ListedPerson, 'id' | 'flat'>, by: ListedPerson) => p.id !== by.id && p.flat !== by.flat;
-export const joinAsksToAnswer = (setup: Setup, person: Person) => joinAsks(setup, person).filter(({ by }) => mayAnswer(person, by));
+export const mayAnswer = (p: ListedPerson, by: ListedPerson) => p.role === 'committee' && p.id !== by.id && ![p.flat, ...(p.otherFlats ?? [])].some((f) => f === by.flat || by.otherFlats?.includes(f!));
+export const joinAsksToAnswer = (setup: Setup, person: Person) => {
+  const me = getPeople(person, setup).find((p) => p.id === person.id);
+  return joinAsks(setup, person).filter(({ by }) => me && mayAnswer(me, by));
+};
 
 /** Whether anyone on the committee could agree to a request made by this person. */
 export const someoneCanAgree = (setup: Setup, person: Person, by: string) => {
   const here = getPeople(person, setup);
   const asker = here.find((p) => p.id === by);
-  return !!asker && here.some((p) => p.role === 'committee' && mayAnswer(p, asker));
+  return !!asker && here.some((p) => mayAnswer(p, asker));
+};
+
+/** Two members who share no flat must always be left, or nobody could agree to anything any more. False when these people can't leave the committee yet. */
+export const enoughWithout = (setup: Setup, person: Person, gone: string[]) => {
+  const here = getPeople(person, setup);
+  if (!here.some((p) => p.role === 'committee' && gone.includes(p.id))) return true;
+  const members = here.filter((p) => p.role === 'committee' && !gone.includes(p.id));
+  return members.some((a) => members.some((b) => mayAnswer(a, b)));
 };
 
 /** One member asks for someone to join the committee. Nothing changes for that person until a second member agrees. */
@@ -135,9 +148,9 @@ export function answerJoin(setup: Setup, person: Person, id: string, yes: boolea
 export const takeBackJoin = (setup: Setup, person: Person, id: string): Setup => (joinAsks(setup, person).some((a) => a.who.id === id) ? endAsk(setup, id) : setup);
 
 /** Another member does it, so the committee is never left empty. Requests they made end with it. */
-export const canTakeOff = (person: Person, setup: Setup, id: string) => id !== person.id && getPeople(person, setup).some((p) => p.id === id && p.role === 'committee');
+export const canTakeOff = (person: Person, setup: Setup, id: string) => id !== person.id && getPeople(person, setup).some((p) => p.id === id && p.role === 'committee') && enoughWithout(setup, person, [id]);
 export const takeOff = (setup: Setup, person: Person, id: string): Setup =>
-  canTakeOff(person, setup, id) ? { ...setup, roles: { ...setup.roles, [id]: 'resident' }, joinAsks: setup.joinAsks.filter((a) => a.by !== id) } : setup;
+  canTakeOff(person, setup, id) ? { ...setup, roles: { ...setup.roles, [id]: 'resident' }, joinAsks: setup.joinAsks.filter((a) => a.by !== id), listAsks: setup.listAsks.filter((a) => a.by !== id) } : setup;
 
 /** Whoever holds a number acts as that person, so nobody else changes a committee member's. */
 export const canChangePhone = (person: Person, setup: Setup, id: string) => getPeople(person, setup).some((p) => p.id === id && (p.role !== 'committee' || id === person.id));
@@ -146,7 +159,7 @@ export const canChangePhone = (person: Person, setup: Setup, id: string) => getP
 export const changePhone = (setup: Setup, person: Person, id: string, phone: string): Setup =>
   canChangePhone(person, setup, id) && /^[0-9]{10}$/.test(phone) && !phoneTaken(phone, setup) ? { ...endAsk(setup, id), phones: { ...setup.phones, [id]: phone } } : setup;
 
-/** Someone new in an open society. They can sign in at once, and see only what happens from now on and what the flat owes. For the committee, they start as a resident until a second member agrees. */
+/** Someone new in an open society, once a second member has agreed. They can sign in at once, and see only what happens from now on and what the flat owes. For the committee, they start as a resident until a second member agrees. */
 export function moveIn(setup: Setup, person: Person, added: Omit<ListedPerson, 'id' | 'since'>, now = Date.now()): Setup {
   const { name, role, flat, phone, kind } = added;
   const [block, number] = (flat ?? '').split('-');
@@ -168,24 +181,32 @@ export function getPerson(id: string, setup: Setup): Person | null {
   const listed = list.find((p) => p.id === id);
   return listed ? asPerson(list, listed, 'running') : findListed(setup, { id });
 }
-export const getGate = (id: string, { guards } = newSetup()): Gate | null => {
+export const getGate = (id: string, setup = newSetup()): Gate | null => {
   const gate = gates.find((g) => g.id === id);
-  return gate ? { ...gate, guards: guards.map(({ id, name }) => ({ id, name })) } : null;
+  return gate ? { ...gate, phone: gatePhone(setup, gate), guards: setup.guards.map(({ id, name }) => ({ id, name })) } : null;
 };
+
+/** For the committee only. The made-up new society has none. */
+export const getGatePhones = (person: Person, setup: Setup): GatePhone[] =>
+  !person.committee ? [] : (setup.gates ?? (person.society === 'running' ? gates.map((g) => ({ id: g.id, number: g.number, phone: gatePhone(setup, g) })) : []));
 
 /** The guards of this person's society, for the committee only. */
 export const getGuards = (person: Person, setup: Setup): ListedPerson[] =>
   !person.committee ? [] : person.society === 'running' ? setup.guards.map(({ id, name }) => ({ id, name, role: 'guard', flat: null, phone: null, kind: null })) : setup.people.filter((p) => p.role === 'guard');
 
-export function getHome(person: Person, setup: Setup): Omit<HomeData, 'credit'> {
+const newHere = (person: Person, people: ListedPerson[], today: string) =>
+  people.filter((p) => p.id !== person.id && p.flat === person.flat && !!p.since && p.since.slice(0, 10) > (person.since ?? '').slice(0, 10) && p.since.slice(0, 10) >= addDays(today, -NEW_DAYS)).map((p) => p.name);
+
+export function getHome(person: Person, setup: Setup, today = todayIso()): Omit<HomeData, 'credit'> {
   if (person.society === 'new') {
-    return { secretaryName: firstOnCommittee(listedNow(setup)), phones: null, upi: null, missing: missingAmount(setup, person), due: dueFor(setup, person.flat), visitor: null };
+    return { secretaryName: firstOnCommittee(listedNow(setup)), phones: null, upi: null, missing: missingAmount(setup, person), due: dueFor(setup, person.flat), visitor: null, newHere: newHere(person, listedNow(setup), today) };
   }
   return {
     secretaryName: secretaryName(setup),
     phones: null, upi: null, missing: null,
     due: unpaidFlats.includes(person.flat) ? { month: '2026-12', amount: MONTHLY, earlier: 0, by: '2026-12-31' } : null,
     visitor: visitors.find((v) => v.flat === person.flat) ?? null,
+    newHere: newHere(person, running(setup), today),
   };
 }
 

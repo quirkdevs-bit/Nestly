@@ -21,6 +21,10 @@ jest.mock('expo-secure-store', () => {
   };
 });
 jest.mock('expo-image-picker', () => ({ requestCameraPermissionsAsync: jest.fn(), launchCameraAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg' },
+  ImageManipulator: { manipulate: (uri: string) => ({ renderAsync: async () => ({ saveAsync: async () => ({ uri: uri.replace('.jpg', '-plain.jpg') }) }) }) },
+}));
 jest.mock('expo-font', () => ({ ...jest.requireActual('expo-font'), useFonts: () => [true, null] }));
 
 const { kept } = SecureStore as unknown as { kept: Map<string, string> };
@@ -151,7 +155,7 @@ test('already paid another way: asked once more, then never asked to pay', async
 });
 
 test('nothing due: no way to pay', async () => {
-  const home = jest.spyOn(sample, 'getHome').mockImplementation(() => ({ secretaryName: 'Mr Das', phones: null, upi: null, missing: null, due: null, visitor: null }));
+  const home = jest.spyOn(sample, 'getHome').mockImplementation(() => ({ secretaryName: 'Mr Das', phones: null, upi: null, missing: null, due: null, visitor: null, newHere: [] }));
   await signIn('9800000001');
   await visit('/pay');
   expect(screen.getByText('You have nothing to pay')).toBeTruthy();
@@ -1460,18 +1464,85 @@ test('moving in: added in four questions, signs in, and sees what the flat owes'
   await tap('Clear');
   await type('9811111111');
   await tap('Add');
-  expect(screen.getByText('Nila is added')).toBeTruthy();
+  expect(screen.getByText('Nila is not added yet')).toBeTruthy();
   expect(screen.getByText('A-301 already owes ₹5,000. They will see this and be asked to pay it.')).toBeTruthy();
   await pass(1);
   await tap('Done');
   expect(screen.getAllByText('Nila, A-301')).toHaveLength(1);
   await visit('/person-role?id=p8'); // Roles of people already listed are not changed here.
   expect(screen).toHavePathname('/residents');
+  await fireEvent.press(screen.getByText('Nila, A-301'));
+  expect(screen).toHavePathname('/second-yes');
+  expect(screen.queryByRole('button', { name: 'Yes, add them' })).toBeNull(); // Not by the one who asked.
+  await leave();
+
+  await tap('English');
+  await type('9811111111');
+  await tap('Send me a code');
+  expect(screen.getByText(/not on the society’s list/)).toBeTruthy(); // Not yet.
+  await tap('Go back');
+  await enter('9800000200');
+  await visit('/second-yes');
+  expect(screen.getByText('Should Nila be added to A-301?')).toBeTruthy();
+  expect(screen.getByText('Anita asked for this on 23 December.')).toBeTruthy();
+  await tap('Yes, add them');
+  expect(screen.getByText('Nila is added')).toBeTruthy();
   await leave();
 
   await enter('9811111111');
   expect(screen).toHavePathname('/home');
   expect(button('Pay ₹5,000')).toBeTruthy();
+});
+
+test('a home is told when the committee adds someone to it', async () => {
+  await signIn('9800000002');
+  await visit('/residents');
+  await tap('Add a person');
+  await fireEvent.changeText(screen.getByLabelText('Their name'), 'Nila');
+  await tap('Next');
+  await tap('Resident');
+  await tap('Block B');
+  await type('402');
+  await tap('Next');
+  await pass(1);
+  await tap('Family');
+  await type('9811111111');
+  await tap('Add');
+  await leave();
+  await enter('9800000001');
+  expect(screen.queryByText(/^New in your home/)).toBeNull();
+  await leave();
+  await enter('9800000200');
+  await visit('/second-yes');
+  await tap('Yes, add them');
+  await leave();
+  await enter('9800000001');
+  expect(screen.getByText('New in your home: Nila')).toBeTruthy();
+  expect(screen.getByText('Not right? Call Mr Das')).toBeTruthy();
+});
+
+test('the gate phone: a new number needs two, and a lost one is signed out by one', async () => {
+  await signIn('9800000002');
+  await visit('/guards');
+  await fireEvent.press(screen.getByText('Phone at Gate 1'));
+  await tap('This phone is lost');
+  expect(screen.getByText('Sign out the phone at Gate 1?')).toBeTruthy();
+  await pass(1);
+  await tap('Yes, sign out');
+  await pass(1);
+  await tap('Change phone number');
+  await type('9811111111');
+  await tap('Next');
+  await tap('Yes, change it');
+  expect(screen.getByText('Gate 1 keeps the old number for now')).toBeTruthy();
+  await leave();
+  await enter('9800000200');
+  await visit('/second-yes');
+  expect(screen.getByText('Should Gate 1 have a new number?')).toBeTruthy();
+  await tap('Yes, change it');
+  await leave();
+  await enter('9811111111');
+  expect(screen).toHavePathname('/duty');
 });
 
 test('joining the committee: one member asks, another from a different flat agrees', async () => {
@@ -1512,10 +1583,15 @@ test('joining the committee: one member asks, another from a different flat agre
   await tap('Owner');
   await type('9811111111');
   await tap('Add');
-  expect(screen.getByText('Nila joins the committee when another member, from another flat, agrees.')).toBeTruthy();
+  expect(screen.getByText('Nila is not added yet')).toBeTruthy();
+  expect(screen.getByText('After that, the committee is asked whether they should join it.')).toBeTruthy();
   await leave();
 
   await enter('9800000200');
+  await visit('/committee');
+  await fireEvent.press(screen.getByText('New people and numbers'));
+  await tap('Yes, add them');
+  expect(screen.getByText('Now the committee is asked whether they should join it.')).toBeTruthy();
   await visit('/committee');
   expect(screen.getByText('2 to answer')).toBeTruthy();
   await fireEvent.press(screen.getByText('New committee members'));
@@ -1570,9 +1646,16 @@ test('a new number: read back, then the old one stops working', async () => {
   await type('9811111111');
   await tap('Next');
   await tap('Yes, change it');
-  expect(screen.getByText('Omar has a new number')).toBeTruthy();
+  expect(screen.getByText('Omar keeps the old number for now')).toBeTruthy();
   await pass(1);
   await tap('Done');
+  await leave();
+  await enter('9800000200');
+  await visit('/second-yes');
+  await tap('Yes, change it');
+  expect(screen.getByText('Omar has a new number')).toBeTruthy();
+  await leave();
+  await enter('9800000002');
 
   // If he moves out later, the money to pay back shows the new number.
   await visit('/resident?id=p5');
@@ -1605,18 +1688,30 @@ test('a new number: read back, then the old one stops working', async () => {
   expect(screen).toHavePathname('/committee');
 });
 
-test('taking someone off the committee, with a warning when nobody could agree later', async () => {
+test('taking someone off the committee, once enough members are left', async () => {
   await signIn('9800000002');
   await visit('/resident?id=p4');
   expect(screen.getByText('Only Mr Das can change their number while they are on the committee.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Change phone number' })).toBeNull();
+  expect(screen.getByText(/^Two committee members from different flats must always stay/)).toBeTruthy();
+  for (const name of ['Take off the committee', 'They have moved out']) expect(screen.queryByRole('button', { name })).toBeNull();
+  await visit('/resident?id=p6');
+  await tap('Put on the committee');
+  await pass(1);
+  await tap('Yes, ask the committee');
+  await leave();
+  await enter('9800000200');
+  await visit('/join');
+  await tap('Yes, they should join');
+  await leave();
+  await enter('9800000002');
+  await visit('/resident?id=p4');
   await tap('Take off the committee');
-  expect(screen.getByText(/^Nobody would be left to agree/)).toBeTruthy();
   await pass(1);
   await tap('Yes, take them off');
   await pass(1);
   expect(button('Change phone number')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Put on the committee' })).toBeNull(); // Nobody could agree.
+  expect(button('Put on the committee')).toBeTruthy();
   await leave();
   await enter('9800000200');
   await visit('/committee');
@@ -2755,6 +2850,19 @@ test('moving out: a committee member’s own request needs someone from another 
   await visit('/move-out?id=m1');
   expect(screen.getByText('Someone from another flat must confirm this.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Yes, they have moved out' })).toBeNull();
+  await leave();
+  await enter('9800000200');
+  await visit('/move-out?id=m1');
+  expect(screen.getByText(/^Two committee members from different flats must always stay/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Yes, they have moved out' })).toBeNull();
+  await visit('/resident?id=p6');
+  await tap('Put on the committee');
+  await pass(1);
+  await tap('Yes, ask the committee');
+  await leave();
+  await enter('9800000002');
+  await visit('/join');
+  await tap('Yes, they should join');
   await leave();
   await enter('9800000200');
   await visit('/move-out?id=m1');

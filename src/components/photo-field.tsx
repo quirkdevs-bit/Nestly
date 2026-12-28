@@ -17,6 +17,7 @@ export function PhotoField({ photo, onChange, alt, take }: Props) {
     once(async () => {
       const result = await from();
       if (result === 'refused') show(t('Nestly cannot use the camera. You can use a photo you have.'));
+      else if (result === 'unreadable') show(t('This photo can’t be used. Please use another one.'));
       else if (result !== 'none') onChange(result.uri);
     });
   return photo ? (

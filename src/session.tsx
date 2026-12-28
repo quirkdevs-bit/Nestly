@@ -1,6 +1,6 @@
 import { createContext, use, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 
-import { answerJoin, askToJoin, canMoveOut, changePhone, checkCode, checkGuestCode, checkPin, findAccount, getCommittee, getGate, getHome, getLastReceipt, getMoneyIn, getPeople, moveIn, phoneTaken, takeBackJoin, takeOff, getPerson, getVisitorCounts, getVisits, makeGuestCode, secretaryName, type Account } from '@/data/sample';
+import { answerJoin, askToJoin, canMoveOut, changePhone, checkCode, enoughWithout, checkGuestCode, checkPin, findAccount, getCommittee, getGate, getHome, getLastReceipt, getMoneyIn, getPeople, phoneTaken, takeBackJoin, takeOff, getPerson, getVisitorCounts, getVisits, makeGuestCode, secretaryName, type Account } from '@/data/sample';
 import type { AskResult, EnterResult } from '@/data/online';
 import { newAnswered, sampleArrivals, type Answered } from '@/data/arrivals';
 import { acceptMissing, checkedPayments, checkPayment, correctPayment, ownPaymentState, reportPayment } from '@/data/payments';
@@ -10,9 +10,10 @@ import { creditOf, creditToHold, holdCredit, payBack, undoPayBack } from '@/data
 import { addExpense, cancelExpense, canSeeAccounts, setTenantsSeeAccounts } from '@/data/expenses';
 import { newExtras } from '@/data/extras';
 import { addHelper, daysOf, endHelper, helperCame, helperLeft, helpArrivals, helpersAtGate, helpersOf, newHelp, setHelperTell, undoCame } from '@/data/helpers';
-import { answerRequest, askForHall, cancelBooking, setHall } from '@/data/hall';
+import { answerRequest, askForHall, cancelBooking, holdsMany, setHall } from '@/data/hall';
 import { addExpected, answerOf, changeAnswer, finish, newParcel, newVisit, recordCall, setLeft } from '@/data/visits';
 import { foundIn } from '@/data/summary';
+import { answerList, askGateNumber, askNumber, askToAdd, listAsksToAnswer, takeBackList } from '@/data/list-asks';
 import { draftStatement, publishStatement, writeOpening } from '@/data/statements';
 import { markNoticesRead, sendNotice, takeDownNotice } from '@/data/notices';
 import { agreement, newConsent, pageChanged, readConsents, stopConsents, stoppedAgreeing } from '@/data/privacy';
@@ -252,6 +253,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const shared = person?.society === 'new' ? person : null;
     const setExtras = (change: (extras: Extras) => Extras) => setSocieties((all) => ({ ...all, [society]: change(all[society]) }));
     const moneyIn = (month: string) => (person ? getMoneyIn(person, setup, checks, month) : 0);
+    /** Credit keeps the number to call if they move out. */
+    const moveCredits = (old: string, phone: string) => setExtras((e) => ({ ...e, credits: e.credits.map((c) => (c.phone === old && !c.heldOn ? { ...c, phone } : c)) }));
     /** Changes the notices or broken things as this person. */
     const as = (change: (extras: Extras, person: Person, now: string) => Extras) => person && setExtras((e) => change(e, person, localIso(Date.now())));
     return {
@@ -512,6 +515,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         },
         seeProblem: (id) => as((e, p) => markSeen(e, p, id)),
         askForHall: async (ask) => {
+          if (person && holdsMany(societies[society], person, todayIso())) return 'many';
           as((e, p) => askForHall(e, p, ask, todayIso()));
           return 'sent';
         },
@@ -576,7 +580,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         },
         addPerson: async (added) => {
           if (phoneTaken(added.phone, setup)) return 'phone';
-          if (person) setSetup((s) => moveIn(s, person, added));
+          if (person) setSetup((s) => askToAdd(s, person, added));
           return 'saved';
         },
         addGuard: async (name, pin) => {
@@ -614,20 +618,40 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (!person || !move || !canConfirm(person, move, today)) return 'taken';
           const everyone = getPeople(person, setup);
           const gone = leavers(everyone, move).map((p) => p.id);
+          if (!enoughWithout(setup, person, gone)) return 'taken';
           const staying = everyone.filter((p) => !gone.includes(p.id));
           setSetup((s) => ({ ...s, movedOut: [...s.movedOut, ...gone] }));
           setExtras((e) => closeMoves(holdCredit(e, staying, move.flat, today), today, (m) => m.id === id));
           return { held: creditToHold(societies[society], staying, move.flat) };
         },
         changePhone: async (id, phone) => {
-          const old = person && getPeople(person, setup).find((p) => p.id === id)?.phone;
-          const next = person && changePhone(setup, person, id, phone);
-          if (!old || !next || next === setup) return 'taken';
+          const own = id === person?.id;
+          const next = person && (own ? changePhone : askNumber)(setup, person, id, phone);
+          if (!next || next === setup) return 'taken';
           setSetup(next);
-          // Credit keeps the number to call if they move out.
-          setExtras((e) => ({ ...e, credits: e.credits.map((c) => (c.phone === old && !c.heldOn ? { ...c, phone } : c)) }));
+          if (own) moveCredits(person.phone, phone);
+          return own ? 'saved' : 'asked';
+        },
+        changeGatePhone: async (id, phone) => {
+          const next = person && askGateNumber(setup, person, id, phone);
+          if (!next || next === setup) return 'taken';
+          setSetup(next);
+          return 'asked';
+        },
+        answerList: async (id, yes) => {
+          const ask = person && listAsksToAnswer(setup, person).find((a) => a.id === id);
+          if (!ask) return 'taken';
+          setSetup(answerList(setup, person, id, yes));
+          if (yes && ask.who?.phone && ask.phone) moveCredits(ask.who.phone, ask.phone);
           return 'saved';
         },
+        takeBackList: async (id) => {
+          if (person) setSetup((s) => takeBackList(s, person, id));
+          return true;
+        },
+        // There is only this phone.
+        signOutPhones: async () => true,
+        signOutGate: async () => true,
         askToJoin: async (id) => {
           if (person) setSetup((s) => askToJoin(s, person, id, todayIso()));
           return true;
