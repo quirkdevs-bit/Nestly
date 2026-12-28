@@ -41,6 +41,7 @@ export default function WorkScreen() {
         <ListRow label={t('Monthly statements')} note={isReady(extras, today) ? t('One to make') : undefined} onPress={() => router.push('/statements')} />
         <ListRow label={t('Broken things')} note={broken ? t('{0} to answer', broken) : undefined} onPress={() => router.push('/problems-all')} />
         <ListRow label={t('Safety')} note={alerts ? t('{0} need care', alerts) : undefined} onPress={() => router.push('/safety')} />
+        <ListRow label={t('Water')} onPress={() => router.push('/water')} />
         <ListRow label={t('Notices')} onPress={() => router.push('/notices')} />
         {extras.hall.on && <ListRow label={t('Community hall')} note={requests ? t('{0} to answer', requests) : undefined} onPress={() => router.push('/hall')} />}
         {joining > 0 && <ListRow label={t('New committee members')} note={t('{0} to answer', joining)} onPress={() => router.push('/join')} />}

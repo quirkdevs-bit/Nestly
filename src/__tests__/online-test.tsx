@@ -102,6 +102,18 @@ jest.mock('@/server', () => {
           if (row.used_at || row.cancelled_at) return { data: null, error: { message: 'too_late' } };
           row.cancelled_at = at;
         }
+        const { water_times: times, water_supplies: supplies } = state.tables;
+        if (name === 'add_water_time') {
+          if (times.some((w) => !w.removed_at && String(w.from_time) < `${a.p_to}:00` && String(w.to_time) > `${a.p_from}:00`)) return { data: null, error: { message: 'overlaps' } };
+          times.push({ id: `w${times.length}`, from_time: `${a.p_from}:00`, to_time: `${a.p_to}:00` });
+        }
+        if (name === 'remove_water_time') times.find((w) => w.id === a.p_id)!.removed_at = at;
+        if (name === 'water_came') {
+          supplies.push({ id: `s${supplies.length}`, came_at: at, stopped_at: null });
+          return says(`s${supplies.length - 1}`);
+        }
+        if (name === 'undo_water_came') supplies.splice(supplies.findIndex((w) => w.id === a.p_id), 1);
+        if (name === 'water_stopped') supplies.find((w) => w.id === a.p_id)!.stopped_at = a.p_stopped ? at : null;
         if (name === 'set_helper_tell') state.tables.helper_homes.find((h) => h.id === a.p_home)!.tell = a.p_on;
         if (name === 'start_shift') {
           if (!state.tables.guards.some((g) => g.id === a.p_guard)) return { data: null, error: { message: 'not_allowed' } };
@@ -389,6 +401,8 @@ beforeEach(() => {
       upi_changes: [],
       earlier_dues: [],
       safety_items: [],
+      water_times: [],
+      water_supplies: [],
       society_settings: [{ monthly_amount: 400000, hall_on: false, hall_charge: 0 }],
       flats: [{ id: 'f1', name: 'B-402' }],
       sign_ins: [{ phone: '919800000001', person_id: 'x1', gate_id: null }, { phone: '919800000003', person_id: null, gate_id: 'g1' }],
@@ -2181,6 +2195,49 @@ test('daily help: messages are turned on by the home, and a tapped one opens hom
   expect(button('Stop these messages')).toBeTruthy();
   await act(async () => phone.onTap('help'));
   expect(screen).toHavePathname('/home');
+});
+
+test('water: the committee writes a usual time, which is read back, and nothing is lost without internet', async () => {
+  state.tables.committee_members = [{ id: 'm', person_id: 'x1' }];
+  await signIn('9800000001');
+  expect(screen.queryByText('Water')).toBeNull();
+  await act(async () => router.push('/water-times'));
+  await tap('Add a time');
+  await tap('In the morning');
+  await tap('6:00 in the morning');
+  state.down = true;
+  await tap('8:00 in the morning');
+  expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+  state.down = false;
+  await later();
+  await tap('8:00 in the morning');
+  expect(state.calls).toContainEqual(['add_water_time', { p_from: '06:00', p_to: '08:00' }]);
+  expect(screen).toHavePathname('/water-times');
+  expect(button('Take off 6:00 in the morning to 8:00 in the morning')).toBeTruthy();
+});
+
+test('water: the gate writes it down, and says so when it could not', async () => {
+  state.tables.water_times = [{ id: 'w', from_time: '06:00:00', to_time: '08:00:00' }];
+  await signIn('9800000003');
+  await tap('Ramesh');
+  await type('1234');
+  await tap('Start my shift');
+  await later();
+  state.down = true;
+  await tap('Water has come');
+  expect(screen.getByText(/check the internet/i)).toBeTruthy();
+  expect(button('Water has come')).toBeTruthy();
+  state.down = false;
+  await later();
+  await tap('Water has come');
+  expect(screen.getByText(/^Water came at/)).toBeTruthy();
+  await later();
+  await tap('Water has stopped');
+  expect(state.calls).toContainEqual(['water_stopped', { p_id: 's0', p_stopped: true }]);
+  await later();
+  await tap('Undo');
+  expect(state.calls).toContainEqual(['water_stopped', { p_id: 's0', p_stopped: false }]);
+  expect(button('Water has stopped')).toBeTruthy();
 });
 
 test('emergency: the numbers ring, also when the app opens without internet, and signing out forgets them', async () => {

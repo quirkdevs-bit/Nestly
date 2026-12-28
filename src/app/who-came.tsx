@@ -10,13 +10,12 @@ import { helperKinds } from '@/data/helpers';
 import type { Arrival } from '@/data/types';
 import { whyOf } from '@/data/visits';
 import { goBack } from '@/go-back';
+import { dayName } from '@/i18n/day-name';
 import { useLanguage } from '@/i18n/language';
-import { addDays, todayIso } from '@/i18n/translate';
 import { useSession } from '@/session';
 import { colors, fonts } from '@/theme';
 import { useLoaded } from '@/use-loaded';
 
-const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 /** Days shown before "See older days". */
 const FIRST = 7;
 
@@ -36,9 +35,6 @@ function WhoCame({ flat }: { flat: string }) {
   if (loaded === 'away') return <NoAnswer onTryAgain={again} />;
 
   const days = arrivalDays(loaded ?? []);
-  const today = todayIso();
-  const dayName = (date: string) =>
-    date === today ? t('Today') : date === addDays(today, -1) ? t('Yesterday') : `${t(weekdays[new Date(`${date}T12:00`).getDay()])}, ${day(date)}`;
   const when = ({ came, left, answer }: Arrival) => (answer === 'in' ? (left ? t('{0} to {1}', clock(came), clock(left)) : t('Came {0}', clock(came))) : clock(came));
   const note = ({ answer }: Arrival) =>
     answer === 'out' ? t('Did not come in') : answer === 'gate' ? t('Left at the gate') : answer === 'none' ? t('No one answered. They did not come in.') : answer ? '' : t('No answer was written down.');
@@ -52,7 +48,7 @@ function WhoCame({ flat }: { flat: string }) {
       {loaded && !days.length && <Body style={styles.none}>{t('Nobody has come yet.')}</Body>}
       {(all ? days : days.slice(0, FIRST)).map(({ date, arrivals: those }) => (
         <View key={date} style={{ marginTop: 6 }}>
-          <Heading style={styles.date}>{dayName(date)}</Heading>
+          <Heading style={styles.date}>{dayName({ t, day }, date)}</Heading>
           {those.map((a) => (
             <View key={a.id} style={styles.row}>
               <Text style={styles.name}>{t('{0}, {1}', a.name, whyOf(t, { ...a, reason: a.why }))}</Text>

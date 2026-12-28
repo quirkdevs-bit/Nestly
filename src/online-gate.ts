@@ -3,13 +3,14 @@ import { AppState } from 'react-native';
 
 import { alertFlat, alertHelper, answerByPhone, endShift, loadVisits, logVisit, newEntry, numberToCall, recordExit, startShift, takeGuestCode } from '@/data/online-gate';
 import { helperCame, helperLeft, loadGateHelpers, undoCame } from '@/data/online-helpers';
-import type { Gate, GateHelper, GateWork, Visit } from '@/data/types';
+import { loadWater, undoWaterCame, waterCame, waterStopped } from '@/data/online-water';
+import type { Gate, GateHelper, GateWork, Visit, Water } from '@/data/types';
 
 /** While a flat is being asked, the guard is looking at the screen. */
 const ASKING_MS = 3000;
 const QUIET_MS = 15_000;
-/** A flat adds a helper now and then, and the other gate may have let one in. */
-const HELPERS_MS = 60_000;
+/** A flat adds a helper now and then, and the other gate may have let one in, or written down that water came. */
+const LISTS_MS = 60_000;
 /** Before a home is told that a helper came or left, so that a guard who tapped the wrong name can take it back. */
 const UNDO_MS = 10_000;
 
@@ -25,6 +26,8 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
   const asked = useRef(0);
   const [helpers, setHelpers] = useState<GateHelper[] | null>(null);
   const askedHelpers = useRef(0);
+  const [water, setWater] = useState<Water | null>(null);
+  const askedWater = useRef(0);
   const gateId = gate?.id;
 
   /** What is on the screen stays when the server can't be reached: every tap is checked there anyway. */
@@ -33,19 +36,30 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
     const next = await loadGateHelpers().catch(() => null);
     if (next && mine === askedHelpers.current) setHelpers(next);
   }, []);
-  const forgetHelpers = useCallback(() => {
+  const readWater = useCallback(async () => {
+    const mine = ++askedWater.current;
+    const next = await loadWater().catch(() => null);
+    if (next && mine === askedWater.current) setWater(next);
+  }, []);
+  const forgetLists = useCallback(() => {
     askedHelpers.current++;
+    askedWater.current++;
     setHelpers(null);
+    setWater(null);
   }, []);
   useEffect(() => {
     if (!guardId) return;
-    const first = setTimeout(readHelpers);
-    const timer = setInterval(() => AppState.currentState !== 'background' && readHelpers(), HELPERS_MS);
+    const readLists = () => {
+      readHelpers();
+      readWater();
+    };
+    const first = setTimeout(readLists);
+    const timer = setInterval(() => AppState.currentState !== 'background' && readLists(), LISTS_MS);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [guardId, readHelpers]);
+  }, [guardId, readHelpers, readWater]);
 
   const read = useCallback(async (guard: string | null) => {
     if (!gateId || !guard) return;
@@ -88,7 +102,7 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
         asked.current++;
         setGuardId(null);
         setVisits([]);
-        forgetHelpers();
+        forgetLists();
         // Without internet the shift stays open on the server until the next one starts.
         endShift();
       },
@@ -96,7 +110,7 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
         asked.current++;
         setGuardId(null);
         setVisits([]);
-        forgetHelpers();
+        forgetLists();
       },
       newEntry,
       askFlat: async (entry, details) => {
@@ -161,6 +175,22 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
         await readHelpers();
         return saved;
       },
+      water,
+      waterCame: async () => {
+        const id = await waterCame(newEntry());
+        if (id) await readWater();
+        return id;
+      },
+      undoWaterCame: async (id) => {
+        const saved = await undoWaterCame(id);
+        await readWater();
+        return saved;
+      },
+      waterStopped: async (id, stopped) => {
+        const saved = await waterStopped(id, stopped);
+        await readWater();
+        return saved;
+      },
     };
-  }, [guardId, visits, stale, helpers, flatIds, read, readHelpers, forgetHelpers]);
+  }, [guardId, visits, stale, helpers, water, flatIds, read, readHelpers, readWater, forgetLists]);
 }

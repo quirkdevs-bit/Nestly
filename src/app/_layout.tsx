@@ -141,6 +141,7 @@ function Screens() {
         <Stack.Screen name="problem" />
         <Stack.Screen name="safety" />
         <Stack.Screen name="safety-fire" />
+        <Stack.Screen name="water" />
         <Stack.Screen name="hall" />
         <Stack.Screen name="hall-day" />
         <Stack.Screen name="hall-time" />
@@ -153,6 +154,8 @@ function Screens() {
         <Stack.Screen name="problems-all" />
         <Stack.Screen name="notice-write" />
         <Stack.Screen name="safety-item" />
+        <Stack.Screen name="water-times" />
+        <Stack.Screen name="water-time" />
         <Stack.Screen name="safety-kind" />
         <Stack.Screen name="safety-place" />
         <Stack.Screen name="safety-date" />

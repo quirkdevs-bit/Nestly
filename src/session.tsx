@@ -18,6 +18,7 @@ import { markNoticesRead, sendNotice, takeDownNotice } from '@/data/notices';
 import { agreement, newConsent, pageChanged, readConsents, stopConsents, stoppedAgreeing } from '@/data/privacy';
 import { answerProblem, markSeen, reportProblem, undoAnswer } from '@/data/problems';
 import { addSafetyItem, removeSafetyItem, renewSafetyItem } from '@/data/safety';
+import { addWaterTime, removeWaterTime, undoWaterCame, waterCame, waterStopped } from '@/data/water';
 import { localIso, todayIso, type Language } from '@/i18n/translate';
 import { load, save } from '@/storage';
 
@@ -420,6 +421,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setHelp((h) => helperLeft(h, id, left ? Date.now() : null));
           return true;
         },
+        water: societies[society].water,
+        waterCame: async () => {
+          const { water, id } = waterCame(societies[society].water, Date.now());
+          setExtras((e) => ({ ...e, water }));
+          return id;
+        },
+        undoWaterCame: async (id) => {
+          setExtras((e) => ({ ...e, water: undoWaterCame(e.water, id) }));
+          return true;
+        },
+        waterStopped: async (id, stopped) => {
+          setExtras((e) => ({ ...e, water: waterStopped(e.water, id, stopped ? Date.now() : null) }));
+          return true;
+        },
       },
       draft,
       setDraft,
@@ -518,6 +533,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         renewSafety: async (id, dueOn) => {
           as((e, p) => renewSafetyItem(e, p, id, dueOn, todayIso()));
           return 'saved';
+        },
+        addWaterTime: async (time) => {
+          const water = person && addWaterTime(societies[society].water, person, time);
+          if (!water) return 'taken';
+          setExtras((e) => ({ ...e, water }));
+          return 'saved';
+        },
+        removeWaterTime: async (id) => {
+          as((e, p) => ({ ...e, water: removeWaterTime(e.water, p, id) }));
+          return true;
         },
         removeSafety: async (id) => {
           as((e, p) => removeSafetyItem(e, p, id));

@@ -187,6 +187,9 @@ export type SharedWork = {
   /** `gone`: someone took it off the list. */
   renewSafety: (id: string, dueOn: string) => Promise<'saved' | 'gone' | 'away'>;
   removeSafety: (id: string) => Promise<boolean>;
+  /** `taken`: it is on the list, or runs into another time. */
+  addWaterTime: (time: Omit<WaterTime, 'id'>) => Promise<'saved' | 'taken' | 'away'>;
+  removeWaterTime: (id: string) => Promise<boolean>;
   /** The last 14 days, today first. How many, never who. */
   visitorCounts: () => Promise<{ date: string; visits: number }[] | 'away'>;
   /** Newest first, never this member's own flat's. */
@@ -294,6 +297,12 @@ export type GateWork = {
   helperCame: (helperId: string) => Promise<{ id: string } | 'gone' | 'away'>;
   undoCame: (visit: string) => Promise<boolean>;
   helperLeft: (visit: string, left: boolean) => Promise<boolean>;
+  /** Null until it has been read. */
+  water: Water | null;
+  /** The entry's id, for Undo. Null when it could not be saved. */
+  waterCame: () => Promise<string | null>;
+  undoWaterCame: (id: string) => Promise<boolean>;
+  waterStopped: (id: string, stopped: boolean) => Promise<boolean>;
 };
 
 /** What an alert was about. */
@@ -418,10 +427,18 @@ export type StatementDraft = Omit<Statement, 'by' | 'on'>;
 /** The bank balance the society began with, and its statements, oldest first. */
 export type Books = { opening: { month: string; amount: number; by: string } | null; statements: Statement[] };
 
+/** Every day, such as `06:00` to `08:00`. */
+export type WaterTime = { id: string; from: string; to: string };
+/** `stopped` null: still running, or nobody wrote it down. */
+export type WaterSupply = { id: string; came: number; stopped: number | null };
+/** `supplies`: the last 30 days, newest first. `since`: the first time anything was written down. */
+export type Water = { times: WaterTime[]; supplies: WaterSupply[]; since: number | null };
+
 /** What a society has besides money and the gate. Optional features are off until the committee turns them on. */
 export type Extras = {
   hall: { on: boolean; charge: number; bookings: HallBooking[] };
   safety: SafetyItem[];
+  water: Water;
   problems: Problem[];
   notices: Notice[];
   expenses: Expense[];

@@ -2,8 +2,9 @@ import { addDays, formatDay } from '@/i18n/translate';
 
 import sampleBill from '../../assets/sample-bill.png';
 import type { Expense, Extras, Person } from './types';
+import { noWater, sampleWater } from './water';
 
-const none = { hall: { on: false, charge: 0, bookings: [] }, safety: [], problems: [], notices: [], expenses: [], credits: [], books: { opening: null, statements: [] }, tenantsSeeAccounts: false };
+const none = { hall: { on: false, charge: 0, bookings: [] }, safety: [], water: noWater, problems: [], notices: [], expenses: [], credits: [], books: { opening: null, statements: [] }, tenantsSeeAccounts: false };
 
 const spent: [Expense['kind'], number, string][] = [
   ['Security guards', 180000, '2026-11-05'],
@@ -29,6 +30,7 @@ export const newExtras = (today: string): Record<Exclude<Person['society'], 'onl
       { id: 'f3', kind: 'Lift', place: 'Block B, lift room', dueOn: addDays(today, 75), renewed: null },
       { id: 'f4', kind: 'Water tank cleaning', place: 'Terrace, Block A', dueOn: addDays(today, 140), renewed: null },
     ],
+    water: sampleWater(today, Date.now()),
     notices: [{ id: 'n1', words: `No water on ${formatDay('en', addDays(today, 1))} from 9 to 12 in the morning. The tank is being repaired. Please store some water the evening before.`, by: 'Mr Das', at: `${today}T07:00`, readBy: [], takenDownBy: null }],
     books: { opening: { month: '2026-11', amount: 297400, by: 'Mr Das' }, statements: [] },
     credits: [

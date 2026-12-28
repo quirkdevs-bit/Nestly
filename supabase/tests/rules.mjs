@@ -44,6 +44,8 @@ async function expense(amount = 100000, day = '2026-12-05', file = 'one.jpg') {
   return call('farida', 'add_expense', 'Repairs', '', amount, day, photo);
 }
 /** Something in every table of Green View, so that an empty answer means the rule worked. */
+const waterCame = (who = 'gate') => call(who, 'water_came', `00000000-0000-4000-a000-${String(++entry).padStart(12, '0')}`);
+
 async function fill() {
   await bill();
   await pay();
@@ -61,6 +63,8 @@ async function fill() {
   await expect('rekha', 'Delivery', 'Amazon', null, 'in');
   await helper('rekha');
   await helperCame();
+  await call('farida', 'add_water_time', '06:00', '08:00');
+  await waterCame();
   await call('rekha', 'set_emergency_contact', 'Mina', '9833333333');
   await call('rekha', 'agree', 1, 'as');
   await call('rekha', 'report_problem', await flat('A-102'), 'Water', 'flat', '', null);
@@ -141,7 +145,7 @@ rule('5. Nobody checks a payment from their own flat', async () => {
 
 rule('6. A gate sees no money, problems or numbers, except one for a waiting visitor', async () => {
   await fill();
-  for (const table of tables.filter((x) => !['societies', 'flats', 'gates', 'guards', 'shifts', 'visits', 'helper_homes', 'helper_visits', 'sign_ins'].includes(x))) assert.equal(await count('gate', table), 0, table);
+  for (const table of tables.filter((x) => !['societies', 'flats', 'gates', 'guards', 'shifts', 'visits', 'helper_homes', 'helper_visits', 'water_times', 'water_supplies', 'sign_ins'].includes(x))) assert.equal(await count('gate', table), 0, table);
   assert.deepEqual((await as('gate', 'select phone from public.sign_ins')).map((s) => s.phone), [`91${people.gate}`]);
   const id = await visit();
   assert.equal((await as('gate', 'select * from public.number_to_call($1)', [id]))[0].phone, people.bimal);
@@ -1396,4 +1400,47 @@ rule('Daily help: only the homes that asked are told when they come and go, once
   await call('gate', 'helper_left', again, true);
   assert.deepEqual(await take(again), [['tapan', 'Lakshmi di', true]]);
   assert.deepEqual(await take('00000000-0000-4000-8000-000000000000'), []);
+});
+
+rule('Water: the committee writes the usual times, the guard when it came, and everyone in the society sees both', async () => {
+  const morning = await call('farida', 'add_water_time', '06:00', '08:00');
+  await refused(call('farida', 'add_water_time', '07:30', '09:00'), /overlaps/);
+  await refused(call('farida', 'add_water_time', '09:00', '09:00'), /wrong_time/);
+  await call('farida', 'add_water_time', '08:00', '09:00'); // Right after is fine.
+  for (const who of ['rekha', 'gate']) await refused(call(who, 'add_water_time', '17:00', '18:00'));
+  await refused(waterCame(), /no_shift/);
+  assert.equal(await count('gate', 'water_times'), 0); // Not before a guard is on shift.
+  await at('2026-12-10T06:10');
+  await startShift();
+  assert.equal(await count('gate', 'water_times'), 2);
+  await refused(waterCame('rekha'), /no_shift/);
+  const came = await waterCame();
+  assert.equal(await waterCame(), came); // Running already.
+  for (const [who, sees] of [['rekha', 1], ['asha', 1], ['farida', 1], ['gate', 1], ['other', 0], ['stranger', 0], ['otherGate', 0]]) assert.equal(await count(who, 'water_supplies'), sees, who);
+  await refused(call('otherGate', 'water_stopped', came, true), /no_shift/);
+
+  await at('2026-12-10T07:50');
+  await refused(call('gate', 'undo_water_came', came), /no_such_supply/); // Too late for a wrong tap.
+  await call('gate', 'water_stopped', came, true);
+  await at('2026-12-10T07:55');
+  await call('gate', 'water_stopped', came, true); // The first tap counts.
+  assert.equal(await one(`select to_char(stopped_at at time zone 'Asia/Kolkata', 'HH24:MI') from public.water_supplies`), '07:50');
+  await call('gate', 'water_stopped', came, false);
+  await call('gate', 'water_stopped', came, true);
+  const again = await waterCame();
+  assert.notEqual(again, came);
+  await refused(call('gate', 'water_stopped', came, false), /no_such_supply/); // Two can't run at once.
+  await call('gate', 'undo_water_came', again);
+  assert.equal(await count('rekha', 'water_supplies'), 1);
+
+  const evening = await waterCame();
+  await at('2026-12-10T20:00'); // Nobody wrote down that it stopped.
+  assert.notEqual(await waterCame(), evening);
+  await refused(call('gate', 'water_stopped', evening, true), /no_such_supply/);
+
+  await call('other', 'remove_water_time', morning); // Not theirs: nothing happens.
+  assert.equal(await count('rekha', 'water_times'), 2);
+  await call('farida', 'remove_water_time', morning);
+  assert.equal(await count('rekha', 'water_times'), 1);
+  await call('farida', 'add_water_time', '06:30', '08:00');
 });

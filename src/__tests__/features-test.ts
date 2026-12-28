@@ -4,10 +4,11 @@ import { addSafetyItem, readLabelDate, removeSafetyItem, renewSafetyItem, safety
 import { reported, reportPage } from '@/expense-report';
 import { accountMonths, addExpense, cancelExpense, canBePaidOn, spentIn } from '@/data/expenses';
 import { newExtras } from '@/data/extras';
+import { endsAfter, isStart, startsIn, waterCame, waterDays, waterNow, waterStopped } from '@/data/water';
 import { getNotices, markNoticesRead, sendNotice, startOf, takeDownNotice, unreadNotices } from '@/data/notices';
 import { allProblems, answerProblem, findProblem, markSeen, nextStates, ownProblems, reportProblem, stateOf, unansweredProblems, undoAnswer } from '@/data/problems';
 import { getCommittee, getMoneyIn, getPerson } from '@/data/sample';
-import type { Checks } from '@/data/types';
+import type { Checks, Water } from '@/data/types';
 import { draftStatement, isReady, lastDay, nextMonth, publishStatement, writeOpening } from '@/data/statements';
 import { applyChecks, summarise } from '@/data/summary';
 import { newSetup } from '@/data/setup';
@@ -309,4 +310,31 @@ test('daily help: a night shift is one day, a search needs no dash, and a forgot
   for (const words of ['402', 'b402', 'B-402', 'laksh', 'B 203']) expect(findHelpers(list, words).map((h) => h.name)).toEqual(['Lakshmi']);
   expect(list.map((h) => !!h.inside)).toEqual([false, true]);
   expect(helpersAtGate(help, now + 17 * 60 * 60_000).some((h) => h.inside)).toBe(false);
+});
+
+describe('water', () => {
+  const at = (clock: string, day = '2026-12-23') => new Date(`${day}T${clock}`).getTime();
+  const water: Water = { times: [{ id: 'w2', from: '17:00', to: '18:30' }, { id: 'w1', from: '06:00', to: '08:00' }], supplies: [], since: null };
+  test('how today stands, from before the first time until after the last', () => {
+    expect(['05:00', '06:00', '08:00', '17:30', '18:30'].map((clock) => waterNow(water, at(clock)).state)).toEqual(['soon', 'late', 'soon', 'late', 'none']);
+    const { water: came, id } = waterCame(water, at('06:10'));
+    expect(waterNow(came, at('07:00')).state).toBe('running');
+    expect(waterCame(came, at('07:00')).id).toBe(id); // Not twice.
+    expect(waterNow(waterStopped(came, id, at('07:30')), at('07:31')).state).toBe('came');
+    expect(waterNow(came, at('19:00')).state).toBe('came'); // Nobody wrote down that it stopped.
+    const night = waterCame(water, at('23:00')).water;
+    expect(waterNow(night, at('01:00', '2026-12-24')).state).toBe('running'); // Past midnight.
+    expect(waterDays(night, 7, at('12:00', '2026-12-24')).map((d) => [d.date, d.supplies.length])).toEqual([['2026-12-23', 1]]);
+  });
+  test('days before anything was written down are not counted as days without water', () => {
+    expect(waterDays(water, 7, at('12:00'))).toEqual([]);
+    expect(waterDays({ ...water, since: at('06:00', '2026-12-20') }, 7, at('12:00')).map((d) => d.date)).toEqual(['2026-12-22', '2026-12-21', '2026-12-20']);
+  });
+  test('times: half hours, the end after the start and on the same day', () => {
+    expect(startsIn('In the morning').slice(0, 2)).toEqual(['04:00', '04:30']);
+    expect(startsIn('In the evening').at(-1)).toBe('23:00');
+    expect(endsAfter('06:30').slice(0, 2)).toEqual(['07:00', '07:30']);
+    expect(endsAfter('23:00')).toEqual(['23:30']);
+    expect([isStart('06:00'), isStart('06:10'), isStart(undefined)]).toEqual([true, false, false]);
+  });
 });

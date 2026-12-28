@@ -52,6 +52,9 @@ It opens at http://localhost:8082. Use 9800000001 (Sarah), 9800000002 (Anita) or
   - The guard ticks it off, or the flat taps "I have it" if the guard forgot. Either can be undone for an hour.
   - An older copy of the app on a gate phone shows this answer as "Do not let in", so update gate phones first.
   - Not built: a photo or number of the parcel, a reminder for one that stays, and an alert when it arrives after a phone call.
+- **Water** (`20261229090000_water.sql`, on the project since 28 December 2026): `water_times` are the committee's usual times, `water_supplies` is each time it came. Everyone in the society reads both, the gate phone only during a shift. Only a guard on shift writes when it came (`src/data/online-water.ts`).
+  - Water that is running is not written down twice, so two gates make one entry. Without a "stopped" it no longer counts as running after 12 hours. Either tap can be undone for an hour.
+  - Neither table holds a name, so neither is in the nightly erasing. The record of changes knows which gate did it.
 - **Who is coming** (`20261228140000_who_is_coming.sql`, on the project since 28 December 2026): the guard adds the company of a delivery or the last 4 digits of a cab's number (`visits.company`, `visits.plate`), and a home can say beforehand what to do with one (`src/app/coming-*.tsx`, `expected_visits`).
   - `log_visit` looks for one that fits the flat, the day and the company or number, and answers at once with `answered_how = 'told'`. Each is used once. It counts only while the person who said it still lives there.
   - The gate can't read `expected_visits`, and neither can the committee, not even in the record of changes. So a guard can't tell someone at the gate which name to give. But a company is not proof: anyone can say "Amazon". The home is told by an alert each time, and the page says that the guard won't ask.

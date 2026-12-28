@@ -343,6 +343,12 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 - A home can ask for a message when its daily help comes and leaves, person by person. It starts off.
 - Left for later on purpose: answering from the alert itself, because a wrong tap could let a stranger in, and speaking instead of typing. Both wait until elderly residents have tried the app. Switching between two flats waits until someone needs it.
 
+**Water (28 December 2026, on the project):** the committee writes when water usually comes. The guard taps "Water has come" and "Water has stopped". Everyone sees how today stands, and the last 7 or 30 days.
+
+- It is hidden until the committee has written a time.
+- A day without an entry says "No water written down", not "no water", because the guard may have forgotten.
+- The usual times are the same every day. Not built: every second day, an alert when water comes, writing down a time later than it happened, and tankers (number 16 in the list above).
+
 **Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
 
 **New phone numbers (25 December 2026):** the committee changes a resident's number under People. A committee member changes only their own. If they have lost the old one, another member takes them off the committee, changes it, and asks for them to join again.

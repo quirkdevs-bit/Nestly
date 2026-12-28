@@ -21,6 +21,7 @@ const iconPaths = {
   notice: 'M4 10v4h3l9 4.500V5.500L7 10zM8 14.500l1.200 5h2.300l-1-4M19 9.500a4 4 0 0 1 0 5',
   who: 'M5 21V4h10v17M3 21h18M12 12.500v.01M15 8h4v13',
   book: 'M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6',
+  water: 'M12 3.500c3.500 4.200 6 7.300 6 10.500a6 6 0 0 1-12 0c0-3.200 2.500-6.300 6-10.500zM9 14.500a3 3 0 0 0 3 3',
   hall: 'M3 20h18M5 20v-9M19 20v-9M3 11l9-6 9 6zM10 20v-5h4v5',
   safe: 'M12 3l7.500 2.800v5.700c0 4.500-3 7.800-7.500 9.500-4.500-1.700-7.500-5-7.500-9.500V5.800zM8.500 12l2.500 2.500 4.500-4.700',
   alarm: 'M12 4l9 16H3zM12 10v4.500M12 17.300v.01',
@@ -80,9 +81,9 @@ export function Problem({ children }: { children: string }) {
 }
 
 /** `icon` stands beside the words, never instead of them. */
-type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'other' | 'light'; big?: boolean; icon?: 'tick' | 'cross' | 'parcel' };
+type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'other' | 'light'; big?: boolean; icon?: 'tick' | 'cross' | 'parcel' | 'water' };
 
-const iconColors = { tick: colors.green, cross: colors.clay, parcel: colors.ink } as const;
+const iconColors = { tick: colors.green, cross: colors.clay, parcel: colors.ink, water: colors.green } as const;
 
 export function Button({ label, onPress, kind = 'main', big, icon }: ButtonProps) {
   const main = kind === 'main';

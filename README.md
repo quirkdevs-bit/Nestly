@@ -47,6 +47,7 @@ The message code is always 123456.
 - **Something is broken:** report it as 9800000001, answer it as 9800000002 under Broken things, then sign back in to see the answer.
 - **Who came to my home:** as 9800000001 answer the visitor at the gate, then open it from the home page.
 - **A delivery or cab is coming:** as 9800000001 open I am expecting someone. On made-up data the gate only knows C-204's: as 9800000003 log a Swiggy delivery for C-204 and the answer is there at once.
+- **Water:** as 9800000003 tap Water has come, then sign in as 9800000001 and open Water on the home page. The usual times are changed as 9800000002, under Committee work, Water.
 - **Messages about daily help:** as 9800000001 open Daily help, then Lakshmi. Real messages need the online app on a phone.
 - **Notices:** write one as 9800000002 under Committee work, then see it on the home page as 9800000001.
 - **Accounts for tenants:** sign in as 9800000005 and see that Society accounts is missing. Turn it on as 9800000002 under Committee work, App settings, then sign in as 9800000005 again.
@@ -56,7 +57,7 @@ The message code is always 123456.
 - **Moving out:** as 9800000002 open Committee work, People, and move out Omar (A-102), who has ₹1,000 credit. It then waits under Money to pay back. Omar's number, 9800000201, can no longer sign in.
 - **Society accounts:** add an expense as 9800000002 under Committee work, then open its bill as 9800000001. The Expense report there can be sent as a PDF from a phone, or printed from a browser.
 - **Monthly statement:** as 9800000002 open Committee work, then Monthly statements, and publish November. 9800000001 then sees it under Society accounts.
-- **Signing out keeps** the hall, safety, broken things, notices, expenses, statements, people who moved out and Palm Court data. Closing or reloading the app clears it.
+- **Signing out keeps** the hall, safety, water, broken things, notices, expenses, statements, people who moved out and Palm Court data. Closing or reloading the app clears it.
 
 ## Builds without Expo's cloud
 
@@ -107,8 +108,8 @@ Hindi letters need their own fonts, so screens take `Text` from `src/components/
 |---|---|
 | `src/app` | Screens, one file each. `_layout.tsx` decides which sign-in can open which |
 | `src/session.tsx` | Who is signed in, and what each role can open |
-| `src/data/hall.ts`, `safety.ts`, `problems.ts`, `notices.ts`, `expenses.ts`, `statements.ts` | Rules for hall bookings, safety dates, broken things, notices, expenses and statements |
-| `src/data/extras.ts` | The made-up data for those six |
+| `src/data/hall.ts`, `safety.ts`, `problems.ts`, `notices.ts`, `expenses.ts`, `statements.ts`, `water.ts` | Rules for hall bookings, safety dates, broken things, notices, expenses, statements and water |
+| `src/data/extras.ts` | The made-up data for those seven |
 | `src/data/sample.ts` | The made-up data. Supabase replaces it |
 | `src/components` | Shared buttons, lists and drawings |
 | `src/i18n` | Languages |

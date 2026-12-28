@@ -10,13 +10,14 @@ import { comingBookings, isOwnBooking } from '@/data/hall';
 import { startOf, unreadNotices } from '@/data/notices';
 import { ownProblems, problemTitles, stateOf } from '@/data/problems';
 import { expectedName, expectedToday, whoAndWhy } from '@/data/visits';
+import { usesWater, waterNote } from '@/data/water';
 import { useLanguage } from '@/i18n/language';
 import { formatRupees, greeting, isToday, todayIso } from '@/i18n/translate';
 import { useSession } from '@/session';
 import { useCall } from '@/use-call';
 
 export default function HomeScreen() {
-  const { t, day } = useLanguage();
+  const { t, day, clock } = useLanguage();
   const { person, access, guests, expected: others, parcels, helpers, payment, home, societyName, receipt, extras, alerts } = useSession();
   const call = useCall();
   if (!person || !home) return null;
@@ -86,6 +87,7 @@ export default function HomeScreen() {
       <View>
         {!!parcels.length && <ListRow icon="parcel" label={t('Parcels at the gate')} note={parcels.map((p) => p.name).join(', ')} onPress={() => router.push('/parcels')} />}
         {access.shared && <ListRow icon="notice" label={t('Notices')} note={unread && !noticeFirst ? startOf(unread) : undefined} onPress={() => router.push('/notices')} />}
+        {access.shared && usesWater(extras.water) && <ListRow icon="water" label={t('Water')} note={waterNote(t, clock, extras.water)} onPress={() => router.push('/water')} />}
         {atHome && <ListRow icon="who" label={t('Who came to my home')} onPress={() => router.push('/who-came')} />}
         {access.accounts && <ListRow icon="book" label={t('Society accounts')} onPress={() => router.push('/accounts')} />}
         {!alerts.offer && (alerts.state === 'off' || alerts.state === 'blocked') && <ListRow icon="bell" label={t('Alerts on this phone')} note={t('Off')} onPress={() => router.push('/alerts')} />}

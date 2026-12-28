@@ -768,6 +768,98 @@ test('daily help: a home turns messages about one person on and off', async () =
   expect(button('Yes, tell us')).toBeTruthy();
 });
 
+test('water: the guard writes down when it comes and stops, and the home sees it', async () => {
+  await signIn('9800000001');
+  expect(screen.getByText('Came 6:05 in the morning')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Water'));
+  expect(screen.getByText('Water came today')).toBeTruthy();
+  expect(screen.getByText('6:00 in the morning to 8:00 in the morning')).toBeTruthy();
+  expect(screen.getByText('Came on 6 of the last 7 days')).toBeTruthy();
+  expect(screen.getByText('From 6:20 in the morning. Nobody wrote down when it stopped.')).toBeTruthy(); // Five days ago.
+  await tap('See the last 30 days');
+  expect(screen.getByText('Came on 29 of the last 30 days')).toBeTruthy();
+  expect(screen.getByText('No water written down')).toBeTruthy();
+  expect(screen.queryByText('Change the usual times')).toBeNull(); // The committee's.
+  await visit('/water-times');
+  expect(screen).toHavePathname('/home');
+  await visit('/me');
+  await tap('Sign out');
+
+  await enter('9800000003');
+  await startShift();
+  await tap('Water has come');
+  expect(screen.getByText('Water came at 9:00 in the morning.')).toBeTruthy();
+  await fireEvent.press(button('Water has stopped')); // A double tap doesn't stop it.
+  expect(button('Water has stopped')).toBeTruthy();
+  await pass(1);
+  await tap('Undo');
+  expect(button('Water has come')).toBeTruthy();
+  await pass(1);
+  await tap('Water has come');
+  await pass(20 * 60);
+  await tap('Water has stopped');
+  expect(screen.getByText('Water stopped at 9:20 in the morning.')).toBeTruthy();
+  await pass(1);
+  await tap('Undo');
+  expect(button('Water has stopped')).toBeTruthy();
+  await visit('/me');
+  await tap('End my shift');
+  await tap('Sign out');
+  await enter('9800000001');
+  expect(screen.getByText('Running since 9:00 in the morning')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Water'));
+  expect(screen.getByText('Water is running now')).toBeTruthy();
+});
+
+test('water: the committee writes the usual times, and without any the app says nothing about water', async () => {
+  await signIn('9800000002');
+  await visit('/water');
+  await tap('Change the usual times');
+  await tap('Take off 6:00 in the morning to 8:00 in the morning');
+  await fireEvent.press(button('Take off 5:00 in the evening to 6:30 in the evening')); // It moved up under the finger.
+  expect(button('Take off 5:00 in the evening to 6:30 in the evening')).toBeTruthy();
+  await pass(1);
+  await tap('Undo');
+  expect(button('Take off 6:00 in the morning to 8:00 in the morning')).toBeTruthy();
+  await pass(1);
+  await tap('Take off 5:00 in the evening to 6:30 in the evening');
+  await pass(1);
+  await tap('Undo');
+  await pass(1);
+  await tap('Take off 6:00 in the morning to 8:00 in the morning');
+  await tap('Add another time');
+  await tap('In the morning');
+  await tap('6:00 in the morning');
+  await tap('8:00 in the morning');
+  await pass(1);
+  expect(screen.queryByText('Undo')).toBeNull(); // It could run into the new time.
+  await tap('Add another time');
+  await tap('In the evening');
+  await tap('6:00 in the evening');
+  await tap('7:00 in the evening');
+  expect(screen.getByText('This runs into a time that is already on the list.')).toBeTruthy();
+  await tap('Go back');
+  await tap('7:30 in the evening');
+  await pass(1);
+  await tap('8:00 in the evening');
+  expect(screen).toHavePathname('/water-times');
+  expect(screen.queryByText('Undo')).toBeNull();
+  for (const time of ['6:00 in the morning to 8:00 in the morning', '5:00 in the evening to 6:30 in the evening', '7:30 in the evening to 8:00 in the evening']) {
+    await pass(1);
+    await tap(`Take off ${time}`);
+  }
+  expect(screen.getByText(/^No times yet/)).toBeTruthy();
+  await visit('/water-time?from=nonsense');
+  expect(screen.getByText('In which part of the day?')).toBeTruthy();
+  await visit('/home');
+  expect(screen.queryByText('Water')).toBeNull();
+  await visit('/me');
+  await tap('Sign out');
+  await enter('9800000003');
+  await startShift();
+  expect(screen.queryByText('Water has come')).toBeNull();
+});
+
 test('emergency: opening it calls nobody, and a family member can be added, changed and taken off', async () => {
   await signIn('9800000001');
   await tap('Emergency');
@@ -1991,6 +2083,12 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   await pass(1);
   await tap(t('{0} has collected the parcel', 'C-204'));
   look();
+  await pass(1);
+  await tap(t('Water has come'));
+  look();
+  await pass(1);
+  await tap(t('Water has stopped'));
+  look();
   await visit('/gate-helpers');
   look();
   await tap(t('Record that {0} has come', 'Lakshmi'));
@@ -2196,7 +2294,7 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   }
   await tap(t('Yes, book it'));
   look();
-  for (const path of ['/safety', '/safety-fire', '/safety-kind', '/safety-place?kind=Lift', '/safety-date?kind=Lift&place=Basement']) {
+  for (const path of ['/water', '/water-times', '/water-time', '/water-time?part=In the evening', '/water-time?from=06:00', '/safety', '/safety-fire', '/safety-kind', '/safety-place?kind=Lift', '/safety-date?kind=Lift&place=Basement']) {
     await visit(path);
     look();
   }
