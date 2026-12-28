@@ -43,7 +43,7 @@ The ranking is a judgement based on the PDF, the mockups and how often each prob
 | 9 | In an emergency nobody knows whom to call | Residents | One-tap call to the guardhouse; emergency directory | MVP |
 | 10 | Vendors get work by phone and nobody tracks it | Management, 3rd parties | Job link the vendor opens to see and update one job | MVP |
 | 11 | One person can approve spending alone, which causes disputes | Both | Second approval above a limit the society sets | R2 |
-| 12 | Fire, lift and tank service dates are missed | Management | Safety dates with alerts, brought forward on 25 December 2026. Certificates stay in R2 | MVP |
+| 12 | Fire, lift and tank service dates are missed | Management | Safety dates with alerts, brought forward on 25 December 2026. The fire certificate's date was added on 28 December 2026; photos of certificates stay in R2 | MVP |
 | 13 | Records disappear when the committee changes | Management | Document store and handover pack | R2 |
 | 14 | Year-end audit takes weeks of paperwork | Management | Excel and PDF export for the auditor | R2 |
 | 15 | Older residents struggle with English and small text | Residents | English, Assamese, Bengali and Hindi, with large text throughout | MVP |
@@ -348,6 +348,12 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 - It is hidden until the committee has written a time.
 - A day without an entry says "No water written down", not "no water", because the guard may have forgotten.
 - The usual times are the same every day. Not built: every second day, an alert when water comes, writing down a time later than it happened, and tankers (number 16 in the list above).
+
+**Fire safety (28 December 2026, on the project):** one page shows everyone where the society stands on seven parts: the fire certificate, extinguishers, alarm, pump and hoses, the electrical check, fire drills, and stairs and exits. Each is in date, close, out of date, not written down, or "the committee says it is not needed here".
+
+- The page never says that a building is safe or meets the law. The seven parts are what most buildings have, not a legal list, and it says so.
+- The committee types the last day printed on the certificate, because official Assam forms disagree on how long one lasts. It is told 60 days before, for the other parts 30.
+- Not built: a photo of the certificate, and an alert on the phone when a date is close.
 
 **Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
 

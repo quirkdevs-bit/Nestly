@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { NumberEntry } from '@/components/keypad';
 import { useMessage } from '@/components/message';
 import { BackButton, Body, Button, Footer, Heading, Problem, Screen } from '@/components/ui';
-import { readLabelDate, safetyKinds } from '@/data/safety';
+import { placeOf, readLabelDate, safetyKinds } from '@/data/safety';
 import { goBack } from '@/go-back';
 import { useLanguage } from '@/i18n/language';
 import { todayIso } from '@/i18n/translate';
@@ -17,7 +17,7 @@ export default function SafetyDateScreen() {
   const { t, day } = useLanguage();
   const { person, extras, shared } = useSession();
   const show = useMessage();
-  const { id, kind, place } = useLocalSearchParams<{ id?: string; kind?: string; place?: string }>();
+  const { id, kind, place, from } = useLocalSearchParams<{ id?: string; kind?: string; place?: string; from?: string }>();
   const [digits, setDigits] = useState('');
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -36,7 +36,7 @@ export default function SafetyDateScreen() {
     setBusy(false);
     if (saved === 'away') return setProblem(t('Nestly can’t be reached. Check the internet and try again.'));
     show(saved === 'gone' ? t('Someone has taken this off the list.') : t('{0}: saved.', t(known)));
-    router.dismissTo('/safety');
+    router.dismissTo(from === 'fire' ? '/fire' : '/safety');
   });
   const next = () => {
     if (!dueOn) return setProblem(t('Write the day, month and year, 8 digits in all.'));
@@ -54,8 +54,9 @@ export default function SafetyDateScreen() {
         </Footer>
       }>
       <BackButton onPress={goBack} />
-      <Heading>{t('Next due date')}</Heading>
-      <Body>{`${t(known)}, ${where}`}</Body>
+      <Heading>{t(known === 'Fire certificate' ? 'Until which day is it valid?' : 'Next due date')}</Heading>
+      <Body>{`${t(known)}, ${placeOf(t, where)}`}</Body>
+      {known === 'Fire certificate' && <Body>{t('The last day printed on it.')}</Body>}
       <Body style={{ color: colors.ink, fontFamily: fonts.strong }}>
         {dueOn ? `${day(dueOn)} ${dueOn.slice(0, 4)}` : t('Day, month, year: {0}', '05 01 2028')}
       </Body>

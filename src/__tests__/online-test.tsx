@@ -291,6 +291,7 @@ jest.mock('@/server', () => {
         const safety = state.tables.safety_items;
         const item = safety.find((x) => x.id === a.p_item);
         if (name === 'add_safety_item') safety.push({ id: `i${safety.length + 1}`, kind: a.p_kind, place: a.p_place, due_on: a.p_due_on, renewed_by: null, renewed_on: null });
+        if (name === 'set_fire_needed') state.tables.society_settings[0].fire_not_needed = a.p_needed ? [] : [a.p_kind];
         if (name === 'renew_safety_item' && item) Object.assign(item, { due_on: a.p_due_on, renewed_by: me, renewed_on: at.slice(0, 10) });
         if (name === 'remove_safety_item' && item) item.removed_at = at;
         if (name === 'answer_problem' && problem) {
@@ -1486,6 +1487,24 @@ describe('safety and the hall', () => {
     await later();
     await tap('Yes, take it off');
     expect(screen.getByText('None have been added yet.')).toBeTruthy();
+  });
+
+  test('the committee says that a part of fire safety is not needed, and it is read back', async () => {
+    asCommittee();
+    await signIn('9800000001');
+    await go('/fire');
+    expect(screen.getByText('Nothing has been written down yet')).toBeTruthy();
+    await tap(/^Fire drill/);
+    state.down = true;
+    await tap('This building does not need it');
+    expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+    state.down = false;
+    await later();
+    await tap('This building does not need it');
+    expect(made('set_fire_needed').at(-1)).toEqual({ p_kind: 'Fire drill', p_needed: false });
+    expect(screen.getByText(/^Everyone sees/)).toBeTruthy();
+    await tap('Go back');
+    expect(screen.getByText('The committee says it is not needed here')).toBeTruthy();
   });
 
   test('the committee turns the hall on and sets the charge in paise', async () => {

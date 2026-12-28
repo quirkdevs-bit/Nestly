@@ -44,6 +44,7 @@ The message code is always 123456.
 
 - **Community hall:** it starts off. Sign in as 9800000002, open Committee, Committee work, App settings, and turn it on. Then sign in as 9800000001 to ask for a day.
 - **Safety:** the same committee sign-in starts with one fire extinguisher past its date and one close to it.
+- **Fire safety:** as 9800000001 open Safety, then Fire safety, to see where the society stands. As 9800000002 open it under Committee work to write a date, or to say that a part is not needed.
 - **Something is broken:** report it as 9800000001, answer it as 9800000002 under Broken things, then sign back in to see the answer.
 - **Who came to my home:** as 9800000001 answer the visitor at the gate, then open it from the home page.
 - **A delivery or cab is coming:** as 9800000001 open I am expecting someone. On made-up data the gate only knows C-204's: as 9800000003 log a Swiggy delivery for C-204 and the answer is there at once.

@@ -1444,3 +1444,22 @@ rule('Water: the committee writes the usual times, the guard when it came, and e
   assert.equal(await count('rekha', 'water_times'), 1);
   await call('farida', 'add_water_time', '06:30', '08:00');
 });
+
+rule('Fire safety: the committee says what is not needed, everyone in the society sees it, and adding it takes that back', async () => {
+  const notNeeded = async (who) => (await as(who, 'select fire_not_needed from public.society_settings'))[0]?.fire_not_needed;
+  await call('farida', 'set_fire_needed', 'Fire pump and hoses', false);
+  await call('farida', 'set_fire_needed', 'Fire pump and hoses', false); // Twice is once.
+  await call('farida', 'set_fire_needed', 'Fire drill', false);
+  assert.deepEqual(await notNeeded('rekha'), ['Fire pump and hoses', 'Fire drill']);
+  assert.deepEqual([await notNeeded('other'), await notNeeded('gate'), await notNeeded('stranger')], [[], undefined, undefined]);
+  for (const who of ['rekha', 'gate', 'stranger']) await refused(call(who, 'set_fire_needed', 'Fire alarm', false), /not_allowed/);
+  await refused(call('farida', 'set_fire_needed', 'Lift', false), /check constraint/);
+  await call('farida', 'set_fire_needed', 'Fire drill', true);
+  await call('farida', 'add_safety_item', 'Fire pump and hoses', 'Block A', '2027-03-01');
+  assert.deepEqual(await notNeeded('rekha'), []);
+  await refused(call('farida', 'set_fire_needed', 'Fire pump and hoses', false), /on_the_list/);
+  await call('farida', 'add_safety_item', 'Fire certificate', 'The whole society', '2027-06-30');
+  await refused(call('rekha', 'add_safety_item', 'Fire certificate', 'The whole society', '2027-06-30'), /not_allowed/);
+  await refused(call('farida', 'add_safety_item', 'Bonfire', 'Block A', '2027-06-30'), /check constraint/);
+  assert.equal(await count('rekha', 'safety_items'), 2);
+});

@@ -187,6 +187,7 @@ export type SharedWork = {
   /** `gone`: someone took it off the list. */
   renewSafety: (id: string, dueOn: string) => Promise<'saved' | 'gone' | 'away'>;
   removeSafety: (id: string) => Promise<boolean>;
+  setFireNeeded: (kind: SafetyItem['kind'], needed: boolean) => Promise<boolean>;
   /** `taken`: it is on the list, or runs into another time. */
   addWaterTime: (time: Omit<WaterTime, 'id'>) => Promise<'saved' | 'taken' | 'away'>;
   removeWaterTime: (id: string) => Promise<boolean>;
@@ -438,6 +439,8 @@ export type Water = { times: WaterTime[]; supplies: WaterSupply[]; since: number
 export type Extras = {
   hall: { on: boolean; charge: number; bookings: HallBooking[] };
   safety: SafetyItem[];
+  /** Parts of fire safety that the committee says this building does not need. */
+  fireNotNeeded: SafetyItem['kind'][];
   water: Water;
   problems: Problem[];
   notices: Notice[];

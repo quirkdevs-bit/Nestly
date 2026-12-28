@@ -6,7 +6,7 @@ import { heldCredits } from '@/data/credits';
 import { nextBills } from '@/data/bills';
 import { requestsToAnswer } from '@/data/hall';
 import { unansweredProblems } from '@/data/problems';
-import { safetyAlerts } from '@/data/safety';
+import { fireStanding, safetyAlerts } from '@/data/safety';
 import { getGuards, getPeople, joinAsksToAnswer } from '@/data/sample';
 import { isReady } from '@/data/statements';
 import { goBack } from '@/go-back';
@@ -21,6 +21,7 @@ export default function WorkScreen() {
   if (!person) return null;
   const today = todayIso();
   const alerts = safetyAlerts(extras, person, today).length;
+  const fire = fireStanding(extras, today).state;
   const requests = requestsToAnswer(extras, person, today).length;
   const broken = unansweredProblems(extras, person).length;
   const joining = joinAsksToAnswer(setup, person).length;
@@ -41,6 +42,7 @@ export default function WorkScreen() {
         <ListRow label={t('Monthly statements')} note={isReady(extras, today) ? t('One to make') : undefined} onPress={() => router.push('/statements')} />
         <ListRow label={t('Broken things')} note={broken ? t('{0} to answer', broken) : undefined} onPress={() => router.push('/problems-all')} />
         <ListRow label={t('Safety')} note={alerts ? t('{0} need care', alerts) : undefined} onPress={() => router.push('/safety')} />
+        <ListRow label={t('Fire safety')} note={fire === 'care' ? t('Needs attention') : undefined} onPress={() => router.push('/fire')} />
         <ListRow label={t('Water')} onPress={() => router.push('/water')} />
         <ListRow label={t('Notices')} onPress={() => router.push('/notices')} />
         {extras.hall.on && <ListRow label={t('Community hall')} note={requests ? t('{0} to answer', requests) : undefined} onPress={() => router.push('/hall')} />}

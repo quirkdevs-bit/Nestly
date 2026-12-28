@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 
-import { safetyAlerts, safetyState } from '@/data/safety';
+import { placeOf, safetyAlerts, safetyState } from '@/data/safety';
 import { useLanguage } from '@/i18n/language';
 import { todayIso } from '@/i18n/translate';
 import { useSession } from '@/session';
@@ -16,7 +16,7 @@ export function SafetyAlert() {
   return (
     <NowCard
       title={safetyState(first, today) === 'passed' ? t('A safety date has passed') : t('A safety date is close')}
-      detail={`${t(first.kind)}, ${first.place}`}
+      detail={`${t(first.kind)}, ${placeOf(t, first.place)}`}
       action={t('See safety')}
       onPress={() => router.push('/safety')}
     />

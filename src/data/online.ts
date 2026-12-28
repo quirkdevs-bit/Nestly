@@ -33,6 +33,7 @@ export type OnlineAccount = {
   problems: Problem[];
   hall: Extras['hall'];
   safety: SafetyItem[];
+  fireNotNeeded: SafetyItem['kind'][];
   water: Water;
   societyName: string;
   billing: Billing | null;
@@ -105,7 +106,7 @@ export async function loadAccount(): Promise<OnlineAccount | null> {
   return entry?.person_id ? loadPerson(entry.person_id, phone) : null;
 }
 
-const nothing = { person: null, gate: null, flatId: null, societyId: null, notices: [], problems: [], hall: { on: false, charge: 0, bookings: [] }, safety: [], water: noWater, societyName: '', billing: null, tenantsSeeAccounts: false, accounts: null, people: null, setup: null, home: null, receipt: null, payment: null, guests: [], expected: [], parcels: [], contact: null, consents: [], helpers: [], flatIds: {}, society: null };
+const nothing = { person: null, gate: null, flatId: null, societyId: null, notices: [], problems: [], hall: { on: false, charge: 0, bookings: [] }, safety: [], fireNotNeeded: [], water: noWater, societyName: '', billing: null, tenantsSeeAccounts: false, accounts: null, people: null, setup: null, home: null, receipt: null, payment: null, guests: [], expected: [], parcels: [], contact: null, consents: [], helpers: [], flatIds: {}, society: null };
 
 async function loadGate(id: string, phone: string): Promise<OnlineAccount | null> {
   const [[gate], guards, flats, consents] = await Promise.all([need(server!.from('gates').select('number').eq('id', id)), need(server!.from('guards').select('id, name').is('ended_on', null).order('name')), need(server!.from('flats').select('id, name').order('block').order('number')), loadConsents()]);
@@ -119,7 +120,7 @@ async function loadPerson(id: string, phone: string): Promise<OnlineAccount | nu
     need(server!.from('people').select('id, name, society_id')),
     need(server!.from('residences').select('flat_id, kind, lives_here, first_day, flats(name)').eq('person_id', id).is('ended_on', null).order('lives_here', { ascending: false })),
     need(server!.from('committee_members').select('id').eq('person_id', id).is('ended_on', null)),
-    need(server!.from('society_settings').select('hall_on, hall_charge, tenants_see_accounts, monthly_amount, upi_id')),
+    need(server!.from('society_settings').select('hall_on, hall_charge, tenants_see_accounts, monthly_amount, upi_id, fire_not_needed')),
     need(server!.from('societies').select('name, opened_at')),
     need(server!.from('bills').select('month, amount, sent_at').not('month', 'is', null).order('month', { ascending: false }).limit(1)) as Promise<LastBills[]>,
     need(server!.rpc('my_dues')) as Promise<Dues[]>,
@@ -143,6 +144,7 @@ async function loadPerson(id: string, phone: string): Promise<OnlineAccount | nu
     problems,
     hall,
     safety,
+    fireNotNeeded: settings?.fire_not_needed ?? [],
     water,
     societyName: society?.name ?? '',
     billing: listed && settings?.upi_id && (last || (first?.open && readyForBills(first))) ? { monthlyAmount: settings.monthly_amount / RUPEE, flats: Object.keys(listed.flatIds).length, last: last?.month.slice(0, 7) ?? null, earlier: first ? earlierDues(first) : 0 } : null,

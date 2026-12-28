@@ -9,7 +9,7 @@ import { answerVisit, cancelExpected, cancelGuest, collectParcel, expectVisit, f
 import { saveContact } from '@/data/online-emergency';
 import { loadArrivals } from '@/data/online-arrivals';
 import { addHelper, endHelper, loadHelperDays, setHelperTell } from '@/data/online-helpers';
-import { addExpense, addSafety, answerHall, answerProblem, askForHall, cancelExpense, cancelHall, photoLink, publishStatement, readNotices, removeSafety, renewSafety, reporterPhone, seeProblem, sendBills, sendNotice, sendReport, setHall, setMonthlyAmount, setTenantsSeeAccounts, takeDownNotice, writeOpening } from '@/data/online-shared';
+import { addExpense, addSafety, answerHall, answerProblem, askForHall, cancelExpense, cancelHall, photoLink, publishStatement, readNotices, removeSafety, renewSafety, reporterPhone, seeProblem, sendBills, sendNotice, sendReport, setFireNeeded, setHall, setMonthlyAmount, setTenantsSeeAccounts, takeDownNotice, writeOpening } from '@/data/online-shared';
 import { addWaterTime, removeWaterTime } from '@/data/online-water';
 import { agree, stopAgreeing } from '@/data/online-privacy';
 import * as onlineSetup from '@/data/online-setup';
@@ -147,7 +147,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<SessionValue>(() => {
     const gate = account?.gate ?? null;
     const making = account?.setup;
-    const session = { person: account?.person ?? null, gate, guard: gate?.guards.find((g) => g.id === gateWork.guardId) ?? null, setup: account?.people ? { ...empty.setup, people: [...account.people.listed, ...account.people.guards], joinAsks: account.people.asks, ...making?.state, lastChange: listChange && { name: listChange.name, kind: listChange.kind, before: listChange.undo && [] } } : empty.setup, extras: account?.person ? { ...empty.extras, notices: account.notices, problems: account.problems, hall: account.hall, safety: account.safety, water: account.water, tenantsSeeAccounts: account.tenantsSeeAccounts, expenses: account.accounts?.expenses ?? [], credits: account.people?.held ?? account.accounts?.credits ?? [], books: account.accounts?.books ?? empty.extras.books } : empty.extras };
+    const session = { person: account?.person ?? null, gate, guard: gate?.guards.find((g) => g.id === gateWork.guardId) ?? null, setup: account?.people ? { ...empty.setup, people: [...account.people.listed, ...account.people.guards], joinAsks: account.people.asks, ...making?.state, lastChange: listChange && { name: listChange.name, kind: listChange.kind, before: listChange.undo && [] } } : empty.setup, extras: account?.person ? { ...empty.extras, notices: account.notices, problems: account.problems, hall: account.hall, safety: account.safety, fireNotNeeded: account.fireNotNeeded, water: account.water, tenantsSeeAccounts: account.tenantsSeeAccounts, expenses: account.accounts?.expenses ?? [], credits: account.people?.held ?? account.accounts?.credits ?? [], books: account.accounts?.books ?? empty.extras.books } : empty.extras };
     const consents = account?.consents ?? [];
     const me = session.person?.id ?? session.guard?.id;
     const checking = account?.payment;
@@ -277,6 +277,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
         addSafety: async (item) => !!account && then(await addSafety(item, account.safety.map((s) => s.id))),
         renewSafety: async (id, dueOn) => then(await renewSafety(id, dueOn)),
         removeSafety: async (id) => then(await removeSafety(id)),
+        setFireNeeded: async (kind, needed) => then(await setFireNeeded(kind, needed)),
         addWaterTime: async (time) => then(await addWaterTime(time)),
         removeWaterTime: async (id) => then(await removeWaterTime(id)),
         addExpense: async (expense) => {

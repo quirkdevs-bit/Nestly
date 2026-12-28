@@ -1,6 +1,6 @@
 import { findHelpers, helperCame, helperDays, helpersAtGate, newHelp } from '@/data/helpers';
 import { answerRequest, askForHall, cancelBooking, comingBookings, findBooking, isFree, isFull, requestsToAnswer, setHall, takenTimes } from '@/data/hall';
-import { addSafetyItem, readLabelDate, removeSafetyItem, renewSafetyItem, safetyAlerts, safetyState } from '@/data/safety';
+import { addSafetyItem, fireList, fireStanding, readLabelDate, removeSafetyItem, renewSafetyItem, safetyAlerts, safetyState, setFireNeeded } from '@/data/safety';
 import { reported, reportPage } from '@/expense-report';
 import { accountMonths, addExpense, cancelExpense, canBePaidOn, spentIn } from '@/data/expenses';
 import { newExtras } from '@/data/extras';
@@ -119,8 +119,24 @@ describe('safety', () => {
     expect(addSafetyItem(start, sarah, lift)).toBe(start);
     expect(removeSafetyItem(start, sarah, 'f1')).toBe(start);
     const added = addSafetyItem(start, anita, lift);
-    expect(safetyAlerts(added, anita, today)[0]).toMatchObject({ ...lift, id: 'f5' });
-    expect(removeSafetyItem(added, anita, 'f5')).toEqual(start);
+    expect(safetyAlerts(added, anita, today)[0]).toMatchObject({ ...lift, id: 'f8' });
+    expect(removeSafetyItem(added, anita, 'f8')).toEqual(start);
+  });
+  test('a certificate is close 60 days before its last day', () => {
+    const paper = { ...item(addDays(today, 60)), kind: 'Fire certificate' } as const;
+    expect([safetyState(paper, today), safetyState({ ...paper, dueOn: addDays(today, 61) }, today)]).toEqual(['close', 'fine']);
+  });
+  test('fire safety: the worst date counts, and what is missing is not passed over', () => {
+    const states = (extras: typeof start) => Object.fromEntries(fireList(extras, today).map((p) => [p.kind, p.state]));
+    expect(states(start)).toMatchObject({ 'Fire extinguisher': 'passed', 'Fire certificate': 'fine', 'Fire drill': 'missing' });
+    expect(fireStanding(start, today)).toEqual({ state: 'care', passed: 1, missing: 3, close: 0 });
+    expect(fireStanding({ ...start, safety: [] }, today).state).toBe('empty');
+    expect(setFireNeeded(start, sarah, 'Fire drill', false)).toBe(start);
+    expect(setFireNeeded(start, anita, 'Fire alarm', false)).toBe(start); // It is on the list.
+    const none = setFireNeeded(start, anita, 'Fire drill', false);
+    expect(states(none)['Fire drill']).toBe('notNeeded');
+    const added = addSafetyItem(none, anita, { kind: 'Fire drill', place: 'Block A', dueOn: addDays(today, 90) });
+    expect([states(added)['Fire drill'], states(removeSafetyItem(added, anita, 'f8'))['Fire drill']]).toEqual(['fine', 'missing']);
   });
   test('dates are read as day, month, year, and must exist', () => {
     expect(readLabelDate('05012028')).toBe('2028-01-05');

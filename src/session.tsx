@@ -17,7 +17,7 @@ import { draftStatement, publishStatement, writeOpening } from '@/data/statement
 import { markNoticesRead, sendNotice, takeDownNotice } from '@/data/notices';
 import { agreement, newConsent, pageChanged, readConsents, stopConsents, stoppedAgreeing } from '@/data/privacy';
 import { answerProblem, markSeen, reportProblem, undoAnswer } from '@/data/problems';
-import { addSafetyItem, removeSafetyItem, renewSafetyItem } from '@/data/safety';
+import { addSafetyItem, removeSafetyItem, renewSafetyItem, setFireNeeded } from '@/data/safety';
 import { addWaterTime, removeWaterTime, undoWaterCame, waterCame, waterStopped } from '@/data/water';
 import { localIso, todayIso, type Language } from '@/i18n/translate';
 import { load, save } from '@/storage';
@@ -533,6 +533,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         renewSafety: async (id, dueOn) => {
           as((e, p) => renewSafetyItem(e, p, id, dueOn, todayIso()));
           return 'saved';
+        },
+        setFireNeeded: async (kind, needed) => {
+          as((e, p) => setFireNeeded(e, p, kind, needed));
+          return true;
         },
         addWaterTime: async (time) => {
           const water = person && addWaterTime(societies[society].water, person, time);

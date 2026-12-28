@@ -1803,6 +1803,60 @@ test('safety: everyone sees it, the committee is alerted and renews it', async (
   dial.mockRestore();
 });
 
+test('fire safety: everyone sees where it stands, and the committee fills in what is missing', async () => {
+  await signIn('9800000001');
+  await fireEvent.press(screen.getByText('Safety'));
+  await fireEvent.press(screen.getByText('Fire safety'));
+  expect(screen.getByText('Needs attention')).toBeTruthy();
+  for (const line of ['Out of date: 1', 'Not written down: 3', '2 on the list. The first date:', 'The date passed on 19 December 2026']) expect(screen.getByText(line)).toBeTruthy();
+  expect(screen.getByText(/^Valid until/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Fire drill/ })).toBeNull();
+  await visit('/fire-part?kind=Fire drill');
+  expect(screen).toHavePathname('/home');
+  await leave();
+
+  await enter('9800000002');
+  await visit('/work');
+  await fireEvent.press(screen.getByText('Fire safety'));
+  await tap('Fire pump and hoses. Nothing written down yet');
+  await tap('This building does not need it');
+  expect(screen.getByText(/^Everyone sees/)).toBeTruthy();
+  await tap('It is needed after all'); // Under the finger: not taken.
+  expect(screen.getByText(/^Everyone sees/)).toBeTruthy();
+  await tap('Go back');
+  expect(screen.getByText('The committee says it is not needed here')).toBeTruthy();
+  expect(screen.getByText('Not written down: 2')).toBeTruthy();
+
+  await tap('Fire drill. Nothing written down yet');
+  await tap('Write the date');
+  await tap('The whole society');
+  await type('10062027');
+  await tap('Save the date');
+  expect(screen).toHavePathname('/fire');
+  await tap('Stairs and exits. Nothing written down yet');
+  await tap('Write the date');
+  await fireEvent.changeText(screen.getByLabelText('Place, such as the block and floor'), 'Block A');
+  await tap('Next');
+  await type('10062027');
+  await tap('Save the date');
+  expect(screen.queryByText(/^Not written down/)).toBeNull();
+
+  await tap('Fire extinguisher, 2 on the list. The first date:. The date passed on 19 December 2026');
+  await fireEvent.press(screen.getByText('Block A, ground floor'));
+  await tap('It is done. Write the new date');
+  await type('20122027');
+  await tap('Save the date');
+  expect(screen).toHavePathname('/fire');
+  expect(screen.getByText('Everything is in date')).toBeTruthy();
+  expect(screen.getByText('Date is close: 1')).toBeTruthy();
+
+  await fireEvent.press(screen.getByText(/^Valid until/));
+  await fireEvent.press(screen.getByText('The whole society'));
+  expect(screen.getByText(/alerted 60 days before/)).toBeTruthy();
+  await tap('We have a new one. Write its last day');
+  expect(screen.getByText('The last day printed on it.')).toBeTruthy();
+});
+
 test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', async (language) => {
   const seen: string[] = [];
   const read = (node: unknown): void => {
@@ -1813,7 +1867,7 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   const look = () => read(screen.toJSON());
   // Names, flats, and the language question, which is always asked in all four languages.
   const society = newSetup().people.map((p) => p.name).join('|');
-  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Jatin|Bipul|Green View|Mina|Supabase|Google|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
+  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|All blocks|Meter room|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Jatin|Bipul|Green View|Mina|Supabase|Google|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
   const t = await signIn('9800000001', language);
   look();
   await tap(t('See who it is'));
@@ -2294,11 +2348,16 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   }
   await tap(t('Yes, book it'));
   look();
-  for (const path of ['/water', '/water-times', '/water-time', '/water-time?part=In the evening', '/water-time?from=06:00', '/safety', '/safety-fire', '/safety-kind', '/safety-place?kind=Lift', '/safety-date?kind=Lift&place=Basement']) {
+  for (const path of ['/water', '/water-times', '/water-time', '/water-time?part=In the evening', '/water-time?from=06:00', '/safety', '/fire', '/fire-part?kind=Fire certificate', '/fire-part?kind=Fire extinguisher', '/safety-item?id=f5', '/safety-place?kind=Fire certificate', '/safety-date?kind=Fire certificate&place=The whole society', '/fire-part?kind=Fire drill', '/fire-part?kind=Stairs and exits', '/safety-fire', '/safety-kind', '/safety-place?kind=Lift', '/safety-date?kind=Lift&place=Basement']) {
     await visit(path);
     look();
   }
   await tap(t('Save the date'));
+  look();
+  await visit('/fire-part?kind=Fire drill');
+  await tap(t('This building does not need it'));
+  look();
+  await visit('/fire');
   look();
   await visit('/safety-date?id=f1');
   await type('01012026');

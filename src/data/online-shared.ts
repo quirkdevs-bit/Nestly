@@ -230,6 +230,8 @@ export async function renewSafety(id: string, dueOn: string): Promise<'saved' | 
   return error.message === 'no_such_item' ? 'gone' : 'away';
 }
 
+export const setFireNeeded = async (kind: SafetyItem['kind'], needed: boolean) => !(await server!.rpc('set_fire_needed', { p_kind: kind, p_needed: needed })).error;
+
 export async function removeSafety(id: string) {
   return !(await server!.rpc('remove_safety_item', { p_item: id })).error;
 }

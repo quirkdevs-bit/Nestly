@@ -52,6 +52,7 @@ It opens at http://localhost:8082. Use 9800000001 (Sarah), 9800000002 (Anita) or
   - The guard ticks it off, or the flat taps "I have it" if the guard forgot. Either can be undone for an hour.
   - An older copy of the app on a gate phone shows this answer as "Do not let in", so update gate phones first.
   - Not built: a photo or number of the parcel, a reminder for one that stays, and an alert when it arrives after a phone call.
+- **Fire safety** (`20261229120000_fire_safety.sql`, on the project since 28 December 2026): `safety_items` takes three more kinds, and `society_settings.fire_not_needed` holds the parts that the committee says the building doesn't need. A part with something on the list can't be marked as not needed, and adding something takes the mark away. Where the society stands is worked out in `src/data/safety.ts`, not stored.
 - **Water** (`20261229090000_water.sql`, on the project since 28 December 2026): `water_times` are the committee's usual times, `water_supplies` is each time it came. Everyone in the society reads both, the gate phone only during a shift. Only a guard on shift writes when it came (`src/data/online-water.ts`).
   - Water that is running is not written down twice, so two gates make one entry. Without a "stopped" it no longer counts as running after 12 hours. Either tap can be undone for an hour.
   - Neither table holds a name, so neither is in the nightly erasing. The record of changes knows which gate did it.
