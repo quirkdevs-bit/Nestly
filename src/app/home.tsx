@@ -2,9 +2,10 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import { AreaSwitch } from '@/components/area-switch';
+import { HelpBar, Tile, Tiles } from '@/components/home-parts';
 import { HomeScene } from '@/components/scenes';
 import { ownStates, stepPhrases } from '@/components/problem-row';
-import { Button, CallBar, Heading, LanguageButton, ListRow, NowCard, Screen } from '@/components/ui';
+import { Body, Heading, LanguageButton, ListRow, NowCard, Screen } from '@/components/ui';
 import { comingBookings, isOwnBooking } from '@/data/hall';
 import { startOf, unreadNotices } from '@/data/notices';
 import { ownProblems, problemTitles, stateOf } from '@/data/problems';
@@ -15,12 +16,13 @@ import { useCall } from '@/use-call';
 
 export default function HomeScreen() {
   const { t, day } = useLanguage();
-  const { person, access, guests, parcels, helpers, payment, home, receipt, extras, alerts } = useSession();
+  const { person, access, guests, parcels, helpers, payment, home, societyName, receipt, extras, alerts } = useSession();
   const call = useCall();
   if (!person || !home) return null;
 
   const { due, visitor, secretaryName } = home;
   const waiting = visitor;
+  const atHome = !person.livesElsewhere;
   const pay = () => router.push('/pay');
   const expected = guests.filter((g) => isToday(g.madeAt));
   const cameToday = helpers.filter((h) => h.cameToday);
@@ -63,50 +65,33 @@ export default function HomeScreen() {
         <>
           <AreaSwitch current="home" />
           <View>
-            <HomeScene label={t('Your building, with your window lit')} visitorWaiting={!!waiting} />
+            <HomeScene short label={t('Your building, with your window lit')} visitorWaiting={!!waiting} />
             <LanguageButton onPress={() => router.push('/me')} />
           </View>
         </>
       }
-      footer={
-        <>
-          <View style={{ paddingHorizontal: 24, paddingVertical: 10 }}>
-            <Button kind="urgent" label={t('Emergency')} onPress={() => router.push('/emergency')} />
-          </View>
-          <CallBar
-            calls={[
-              { label: t('Call the guard'), urgent: true, onPress: () => call('guard') },
-              // Nobody needs to ring themselves.
-              ...(home?.phones?.secretary === person.phone ? [] : [{ label: t('Call {0}', secretaryName), onPress: () => call('secretary') }]),
-            ]}
-          />
-        </>
-      }>
-      <Heading>{t(greeting(new Date().getHours()), person.name)}</Heading>
-      {now}
+      footer={<HelpBar onEmergency={() => router.push('/emergency')} onGuard={() => call('guard')} />}>
       <View>
-        {!!parcels.length && <ListRow label={t('Parcels at the gate')} note={parcels.map((p) => p.name).join(', ')} onPress={() => router.push('/parcels')} />}
-        {access.shared && <ListRow label={t('Notices')} note={unread && !noticeFirst ? startOf(unread) : undefined} onPress={() => router.push('/notices')} />}
-        <ListRow label={t('Maintenance')} note={maintenance()} onPress={pay} />
-        {access.accounts && <ListRow label={t('Society accounts')} onPress={() => router.push('/accounts')} />}
-        {access.shared && <ListRow label={t('Something is broken')} note={latest && t(ownStates[stateOf(latest)])} onPress={() => router.push(problems.length ? '/problems' : '/problem-kind')} />}
-        {!person.livesElsewhere && (
-          <ListRow
-            label={t('I am expecting someone')}
-            note={expected.map((g) => g.name).join(', ')}
-            onPress={() => router.push(expected.length ? '/guests' : '/guest-name')}
-          />
-        )}
-        {!person.livesElsewhere && (
-          <ListRow
-            label={t('Daily help')}
-            note={cameToday.length ? t('Came today: {0}', cameToday.map((h) => h.name).join(', ')) : undefined}
-            onPress={() => router.push(helpers.length ? '/helpers' : '/helper-kind')}
-          />
-        )}
-        {!alerts.offer && (alerts.state === 'off' || alerts.state === 'blocked') && <ListRow label={t('Alerts on this phone')} note={t('Off')} onPress={() => router.push('/alerts')} />}
-        {extras.hall.on && <ListRow label={t('Community hall')} note={hall && t(hall.state === 'asked' ? 'Waiting for an answer' : hall.state === 'booked' ? 'Booked' : 'Not possible')} onPress={() => router.push('/hall')} />}
-        {access.shared && <ListRow label={t('Safety')} onPress={() => router.push('/safety')} />}
+        <Heading style={{ fontSize: 30, lineHeight: 40 }}>{t(greeting(new Date().getHours()), person.name)}</Heading>
+        <Body style={{ fontSize: 19, lineHeight: 27 }}>{t('{0}, {1}', person.flat, societyName)}</Body>
+      </View>
+      {now}
+      <Tiles>
+        {atHome && <Tile icon="guest" label={t('I am expecting someone')} note={expected.map((g) => g.name).join(', ')} onPress={() => router.push(expected.length ? '/guests' : '/guest-name')} />}
+        {atHome && <Tile icon="help" label={t('Daily help')} note={cameToday.length ? t('{0} came', cameToday.map((h) => h.name).join(', ')) : undefined} onPress={() => router.push(helpers.length ? '/helpers' : '/helper-kind')} />}
+        {access.shared && <Tile icon="broken" label={t('Something is broken')} note={latest && t(ownStates[stateOf(latest)])} onPress={() => router.push(problems.length ? '/problems' : '/problem-kind')} />}
+        <Tile icon="bill" label={t('Maintenance')} note={maintenance()} onPress={pay} />
+      </Tiles>
+      <View>
+        {!!parcels.length && <ListRow icon="parcel" label={t('Parcels at the gate')} note={parcels.map((p) => p.name).join(', ')} onPress={() => router.push('/parcels')} />}
+        {access.shared && <ListRow icon="notice" label={t('Notices')} note={unread && !noticeFirst ? startOf(unread) : undefined} onPress={() => router.push('/notices')} />}
+        {atHome && <ListRow icon="who" label={t('Who came to my home')} onPress={() => router.push('/who-came')} />}
+        {access.accounts && <ListRow icon="book" label={t('Society accounts')} onPress={() => router.push('/accounts')} />}
+        {!alerts.offer && (alerts.state === 'off' || alerts.state === 'blocked') && <ListRow icon="bell" label={t('Alerts on this phone')} note={t('Off')} onPress={() => router.push('/alerts')} />}
+        {extras.hall.on && <ListRow icon="hall" label={t('Community hall')} note={hall && t(hall.state === 'asked' ? 'Waiting for an answer' : hall.state === 'booked' ? 'Booked' : 'Not possible')} onPress={() => router.push('/hall')} />}
+        {access.shared && <ListRow icon="safe" label={t('Safety')} onPress={() => router.push('/safety')} />}
+        {/* Nobody needs to ring themselves. */}
+        {home.phones?.secretary !== person.phone && <ListRow icon="phone" label={t('Call {0}', secretaryName)} onPress={() => call('secretary')} />}
       </View>
     </Screen>
   );

@@ -1037,6 +1037,16 @@ rule('Daily help: a flat adds them, the guard lets them in, and only their flats
   await helperCame(); // Still works for A-103.
 });
 
+rule('A home sees its own visitors for 90 days', async () => {
+  await startShift();
+  await visit('A-102');
+  assert.deepEqual([await count('bimal', 'visits'), await count('tapan', 'visits')], [1, 0]);
+  await at('2027-03-08T12:00');
+  assert.equal(await count('bimal', 'visits'), 1);
+  await at('2027-03-12T12:00');
+  assert.equal(await count('bimal', 'visits'), 0);
+});
+
 rule('Daily help: a forgotten exit does not block the next day', async () => {
   await helper('rekha');
   await startShift();

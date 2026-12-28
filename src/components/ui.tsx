@@ -14,9 +14,22 @@ const iconPaths = {
   tick: 'M4 12.5l5 5L20 6.5',
   cross: 'M6 6l12 12M18 6L6 18',
   parcel: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8M8 6l8 4',
+  guest: 'M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 2.8-6 6.5-6 1.5 0 2.8.3 3.9 1M14.5 18.5l2.3 2.3L21 16.5',
+  help: 'M15.5 3l-4 8.5M7.5 11.5l8 3.5M7.5 11.5c-.5 3-2 5.500-4 7l9.500 2.500c1.300-1.500 2.200-3.600 2.500-6M8 19.500l1.500-3M12 21l1-3.500',
+  broken: 'M20 7.200a4.800 4.800 0 0 1-6.400 5.700L6.800 19.700a1.900 1.900 0 0 1-2.700-2.700l6.900-6.800A4.800 4.800 0 0 1 16.800 4l-2.900 2.900.5 2.700 2.700.5z',
+  bill: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 7.500h6M9 10.500h6M9.500 7.500c4 0 4 5 0 5l4 3.500',
+  notice: 'M4 10v4h3l9 4.500V5.500L7 10zM8 14.500l1.200 5h2.300l-1-4M19 9.500a4 4 0 0 1 0 5',
+  who: 'M5 21V4h10v17M3 21h18M12 12.500v.01M15 8h4v13',
+  book: 'M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6',
+  hall: 'M3 20h18M5 20v-9M19 20v-9M3 11l9-6 9 6zM10 20v-5h4v5',
+  safe: 'M12 3l7.500 2.800v5.700c0 4.500-3 7.800-7.500 9.500-4.500-1.700-7.500-5-7.500-9.500V5.800zM8.500 12l2.500 2.500 4.500-4.700',
+  alarm: 'M12 4l9 16H3zM12 10v4.500M12 17.300v.01',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
 };
 
-export function Icon({ name, color = colors.ink, size = 22 }: { name: keyof typeof iconPaths; color?: string; size?: number }) {
+export type IconName = keyof typeof iconPaths;
+
+export function Icon({ name, color = colors.ink, size = 22 }: { name: IconName; color?: string; size?: number }) {
   return (
     <View aria-hidden importantForAccessibility="no">
       <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
@@ -66,13 +79,13 @@ export function Problem({ children }: { children: string }) {
   ) : null;
 }
 
-type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'other' | 'light' | 'urgent'; big?: boolean };
+type ButtonProps = { label: string; onPress: () => void; kind?: 'main' | 'other' | 'light'; big?: boolean };
 
 export function Button({ label, onPress, kind = 'main', big }: ButtonProps) {
   const main = kind === 'main';
   return (
     <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.button, styles[kind], big && styles.big, pressed && styles.pressed]}>
-      <Text style={[styles.buttonText, main && { color: colors.white, fontFamily: fonts.strong }, kind === 'urgent' && { color: colors.clay, fontFamily: fonts.strong }, big && { fontSize: 25, lineHeight: 32 }]}>{label}</Text>
+      <Text style={[styles.buttonText, main && { color: colors.white, fontFamily: fonts.strong }, big && { fontSize: 25, lineHeight: 32 }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -88,9 +101,10 @@ export function BackButton({ onPress, label }: { onPress: () => void; label?: st
 }
 
 /** One line in the plain list on a home screen. */
-export function ListRow({ label, note, onPress }: { label: string; note?: string; onPress: () => void }) {
+export function ListRow({ icon, label, note, onPress }: { icon?: IconName; label: string; note?: string; onPress: () => void }) {
   return (
     <Pressable role="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      {icon && <Icon name={icon} color={colors.green} size={28} />}
       <View style={styles.rowText}>
         <Text style={styles.rowLabel}>{label}</Text>
         {!!note && <Text style={styles.rowNote}>{note}</Text>}
@@ -160,16 +174,16 @@ export function TextField({ label, value, onChange, onDone, kind = 'name' }: Fie
   );
 }
 
-export type CallAction = { label: string; onPress: () => void; urgent?: boolean };
+export type CallAction = { label: string; onPress: () => void };
 
 /** Phoning a person is always one tap away. */
 export function CallBar({ calls }: { calls: CallAction[] }) {
   return (
     <View style={styles.callBar}>
-      {calls.map(({ label, onPress, urgent }, i) => (
+      {calls.map(({ label, onPress }, i) => (
         <Pressable key={label} role="button" onPress={onPress} style={({ pressed }) => [styles.call, i > 0 && styles.callDivider, pressed && styles.pressed]}>
-          <Icon name="phone" color={urgent ? colors.clay : colors.ink} />
-          <Text style={[styles.callText, urgent && { color: colors.clay, fontFamily: fonts.strong }]}>{label}</Text>
+          <Icon name="phone" />
+          <Text style={styles.callText}>{label}</Text>
         </Pressable>
       ))}
     </View>
@@ -216,7 +230,6 @@ const styles = StyleSheet.create({
   main: { backgroundColor: colors.green },
   light: { backgroundColor: colors.white },
   other: { borderWidth: 1.5, borderColor: colors.border },
-  urgent: { borderWidth: 2, borderColor: colors.clay, backgroundColor: colors.surface },
   big: { minHeight: 78 },
   buttonText: { fontFamily: fonts.medium, fontSize: 22, lineHeight: 29, color: colors.ink, textAlign: 'center' },
   pressed: { opacity: 0.7 },

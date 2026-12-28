@@ -78,6 +78,9 @@ export type ExpectedGuest = { id: string; name: string; code: string; madeAt: st
 export type HelperKind = 'House help' | 'Cook' | 'Driver' | 'Child care' | 'Nursing care' | 'Car cleaning' | 'Milk or newspaper' | 'Something else';
 /** Someone who comes to a flat most days. `id` is this flat's entry; `helperId` is the person, who may work for more flats. */
 export type Helper = { id: string; helperId: string; name: string; phone: string; kind: HelperKind; cameToday: boolean };
+/** Someone who came for a home, a visitor or daily help. `answer` is null when none was written down. */
+export type Arrival = { id: string; name: string; why: Reason | HelperKind; came: string; left: string | null; answer: FlatAnswer['result'] | null };
+export type ArrivalDay = { date: string; arrivals: Arrival[] };
 export type HelperTime = { came: string; /** Null while inside, or when the guard forgot. */ left: string | null };
 export type HelperDay = { date: string; times: HelperTime[] };
 /** A helper as the guard sees them. */

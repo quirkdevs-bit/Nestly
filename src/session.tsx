@@ -2,13 +2,14 @@ import { createContext, use, useEffect, useMemo, useState, type Dispatch, type R
 
 import { answerJoin, askToJoin, canMoveOut, changePhone, checkCode, checkGuestCode, checkPin, findAccount, getCommittee, getGate, getHome, getLastReceipt, getMoneyIn, getPeople, moveIn, phoneTaken, takeBackJoin, takeOff, getPerson, getVisitorCounts, getVisits, makeGuestCode, secretaryName, type Account } from '@/data/sample';
 import type { AskResult, EnterResult } from '@/data/online';
+import { newAnswered, sampleArrivals, type Answered } from '@/data/arrivals';
 import { acceptMissing, checkedPayments, checkPayment, correctPayment, ownPaymentState, reportPayment } from '@/data/payments';
 import { addGuard, addPerson, answerUpi, checkOldDue, earlierDues, FIRST_PERSON, lastBilled, NEW_SOCIETY, newFlats, newSetup, openSociety, readyForBills, removeGuard, removePerson, sendBills, setGuardPin, setKind, setMonthlyAmount, setRole, undoOldDue, undoPeople, writeUpi } from '@/data/setup';
-import type { Alerts, Billing, CheckResult, Checks, CheckSaved, CommitteeData, Consent, EmergencyContact, EmergencyNumbers, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, Helper, HelperDay, HomeData, HomeKind, OtherMoney, Parcel, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
+import type { Alerts, Arrival, Billing, CheckResult, Checks, CheckSaved, CommitteeData, Consent, EmergencyContact, EmergencyNumbers, ExpectedGuest, Extras, FlatAnswer, Gate, GateWork, Helper, HelperDay, HomeData, HomeKind, OtherMoney, Parcel, PaymentReport, PaymentState, Person, Receipt, ReminderSaved, Role, Setup, SetupWork, SharedWork, StatementDraft, Visit, VisitDraft, VisitorAnswer } from '@/data/types';
 import { creditToHold, holdCredit, payBack, undoPayBack } from '@/data/credits';
 import { addExpense, cancelExpense, canSeeAccounts, setTenantsSeeAccounts } from '@/data/expenses';
 import { newExtras } from '@/data/extras';
-import { addHelper, daysOf, endHelper, helperCame, helperLeft, helpersAtGate, helpersOf, newHelp, undoCame } from '@/data/helpers';
+import { addHelper, daysOf, endHelper, helperCame, helperLeft, helpArrivals, helpersAtGate, helpersOf, newHelp, undoCame } from '@/data/helpers';
 import { answerRequest, askForHall, cancelBooking, setHall } from '@/data/hall';
 import { answerOf, changeAnswer, finish, newParcel, newVisit, recordCall, setLeft } from '@/data/visits';
 import { foundIn } from '@/data/summary';
@@ -138,6 +139,8 @@ export type SessionValue = Session & {
   /** Kept at the gate for this flat, oldest first. */
   parcels: Parcel[];
   collectParcel: (parcel: Parcel, collected: boolean) => Promise<boolean>;
+  /** Visitors and daily help of the last 90 days. */
+  arrivals: () => Promise<Arrival[] | 'away'>;
   /** People who come to this flat most days. */
   helpers: Helper[];
   helperWork: {
@@ -183,7 +186,7 @@ export const SessionContext = createContext<SessionValue | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [guardId, setGuardId] = useState<string | null>(null);
-  const [visitorAnswer, setVisitorAnswer] = useState<VisitorAnswer | null>(null);
+  const [visitorAnswer, setVisitorAnswer] = useState<Answered | null>(null);
   const [guests, setGuests] = useState<ExpectedGuest[]>([]);
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [payment, setPayment] = useState<PaymentReport | null>(null);
@@ -261,8 +264,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       committee: person && getCommittee(person, setup),
       access: untilAgreed(accessFor(session), !!me && !!agreement(consents, me)),
       answerVisitor: async (_, answer) => {
-        setVisitorAnswer(answer);
         const visitor = person && getHome(person, setup).visitor;
+        if (visitor) setVisitorAnswer(newAnswered(visitor, answer));
         if (visitor && answer === 'gate') setParcels([newParcel(visitor)]);
         return answer;
       },
@@ -304,6 +307,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setGuests((all) => all.filter((g) => g.id !== id));
         return 'saved';
       },
+      arrivals: async () => (person ? [...sampleArrivals(person, visitorAnswer), ...helpArrivals(help, person)] : []),
       helpers: person ? helpersOf(help, person) : [],
       helperWork: {
         add: async (helper) => {

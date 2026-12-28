@@ -7,6 +7,7 @@ import { acceptMissing, askForCode, correctCheck, enterCode, finishChecking, lea
 import { addPerson, answerJoin, changePhone, holder, moveOut, payBack, setCommittee, undoPayBack } from '@/data/online-people';
 import { answerVisit, cancelGuest, collectParcel, forgetCodes, loadVisitor, makeGuest } from '@/data/online-gate';
 import { saveContact } from '@/data/online-emergency';
+import { loadArrivals } from '@/data/online-arrivals';
 import { addHelper, endHelper, loadHelperDays } from '@/data/online-helpers';
 import { addExpense, addSafety, answerHall, answerProblem, askForHall, cancelExpense, cancelHall, photoLink, publishStatement, readNotices, removeSafety, renewSafety, reporterPhone, seeProblem, sendBills, sendNotice, sendReport, setHall, setMonthlyAmount, setTenantsSeeAccounts, takeDownNotice, writeOpening } from '@/data/online-shared';
 import { agree, stopAgreeing } from '@/data/online-privacy';
@@ -354,6 +355,7 @@ export function OnlineSessionProvider({ children }: { children: ReactNode }) {
       setContact: async (contact) => then(await saveContact(contact)),
       parcels: account?.parcels ?? [],
       collectParcel: async ({ id }, collected) => then(await collectParcel(id, collected)),
+      arrivals: async () => (account?.flatId ? loadArrivals(account.flatId) : 'away'),
       helpers: account?.helpers ?? [],
       helperWork: {
         add: async (helper) => (account?.flatId ? then(await addHelper(account.flatId, helper)) : 'away'),

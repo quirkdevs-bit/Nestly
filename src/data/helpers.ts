@@ -1,6 +1,6 @@
 import { localIso } from '@/i18n/translate';
 
-import type { GateHelper, Helper, HelperDay, HelperKind, HelperTime, Person } from './types';
+import type { Arrival, GateHelper, Helper, HelperDay, HelperKind, HelperTime, Person } from './types';
 
 // Daily help: people who come most days. A flat adds them once, and the guard lets them in without asking again.
 
@@ -73,6 +73,14 @@ export const daysOf = ({ homes, entries }: Help, id: string) => {
   const home = homes.find((h) => h.id === id);
   return helperDays(entries.filter((e) => e.helperId === home?.helperId && e.came >= home.addedAt));
 };
+
+/** Each time one of this flat's helpers came. */
+export const helpArrivals = ({ homes, entries }: Help, person: Person): Arrival[] =>
+  person.livesElsewhere
+    ? []
+    : homes.filter(ofFlat(person)).flatMap((h) =>
+        entries.filter((e) => e.helperId === h.helperId && e.came >= h.addedAt).map((e) => ({ id: e.id, name: h.name, why: h.kind, came: localIso(e.came), left: e.left ? localIso(e.left) : null, answer: 'in' as const })),
+      );
 
 /** Null when this flat has that number on its list already. */
 export function addHelper(help: Help, person: Person, { name, phone, kind }: Pick<Helper, 'name' | 'phone' | 'kind'>, now = Date.now()): Help | null {

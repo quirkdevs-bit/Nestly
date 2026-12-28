@@ -331,6 +331,8 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 
 **Privacy page (27 December 2026):** asked once after signing in, in the person's own language: what is kept and why, who sees it, how long, and their rights. Saying no signs them out, and a yes can be taken back later. Guards have their own version. What is still missing before real residents is in [04-privacy.md](04-privacy.md).
 
+**New resident home (28 December 2026):** after comparing Nestly's screens with MyGate's; the [design](https://claude.ai/artifact/Uc5uKU2hFUwR9cwHzsPqRn) was approved first. The four main jobs are large tiles with an icon, words and how things stand. The rest is the list below, now with icons, and Emergency and Call the guard share one bar. "Who came to my home" lists visitors and daily help of the last 90 days by day, for the people of that flat only. It does not say who at home let someone in. Not yet tried with an elderly resident.
+
 **Joining the committee (decided 25 December 2026):** once a society is open, a second member from another flat must agree. Before it opens, the first person still chooses the committee alone. Open: if only one member is left, nobody can agree, so the Nestly team has to help. There is no tool for that yet. The same happens when a committee of two has a member who has lost their number.
 
 **New phone numbers (25 December 2026):** the committee changes a resident's number under People. A committee member changes only their own. If they have lost the old one, another member takes them off the committee, changes it, and asks for them to join again.
@@ -357,10 +359,10 @@ The page to test is now "My window prototype": **one app with one sign-in**. The
 
 **Rules for simple journeys:**
 
-- Home shows the one thing that needs the resident now. Everything else is a plain list below it.
+- Home shows the one thing that needs the resident now, then the four main jobs as large tiles. Everything else is a plain list below them.
 - One question per screen, answered with large, worded buttons. No hidden menus and no icon without a word.
 - Every task ends by saying what happened and what comes next, including when the resident is not sure.
-- Residents can phone a person from every screen: the guard or the secretary.
+- Residents can phone the guard, or open Emergency, from the bottom of their home at all times. The secretary's number is in the list there.
 - Family can pay on a resident's behalf.
 - No advertisements anywhere.
 

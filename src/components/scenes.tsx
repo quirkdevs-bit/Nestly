@@ -66,11 +66,12 @@ function Scene({ label, viewBox, children }: { label: string; viewBox: [number, 
 }
 
 /** The resident's building, with their own window lit. */
-export function HomeScene({ label, visitorWaiting = false }: { label: string; visitorWaiting?: boolean }) {
+export function HomeScene({ label, visitorWaiting = false, short }: { label: string; visitorWaiting?: boolean; /** Leaves room for more below it. */ short?: boolean }) {
+  const mine = short ? 2 : 1; // The language button would cover the window further left.
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const windows = Array.from({ length: 24 }, (_, i) => ({ row: Math.floor(i / 4), col: i % 4 }));
   return (
-    <Scene label={label} viewBox={[0, 17, 390, 226]}>
+    <Scene label={label} viewBox={short ? [0, 94, 390, 149] : [0, 17, 390, 226]}>
       <Defs>
         <LinearGradient id={`sky${id}`} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor="#CFDFDF" />
@@ -98,7 +99,7 @@ export function HomeScene({ label, visitorWaiting = false }: { label: string; vi
       {windows.map(({ row, col }) => {
         const x = 168 + col * 38;
         const y = 54 + row * 27;
-        const lit = row === 2 && col === 1;
+        const lit = row === 2 && col === mine;
         return (
           <G key={`${row}-${col}`}>
             <Rect x={x} y={y} width={26} height={15} rx={1.5} fill={lit ? '#F2B751' : '#A9BDB8'} />
@@ -109,7 +110,7 @@ export function HomeScene({ label, visitorWaiting = false }: { label: string; vi
           </G>
         );
       })}
-      <Circle cx={219} cy={115} r={42} fill={`url(#glow${id})`} />
+      <Circle cx={181 + 38 * mine} cy={115} r={42} fill={`url(#glow${id})`} />
       <Path d="M0 224h390v26H0z" fill="#E4DDCE" />
       <Path d="M0 214h44v18H0zM102 214h288v18H102z" fill="#D3C8B6" />
       <Path d="M0 211h44v4H0zM102 211h288v4H102z" fill={roof} />

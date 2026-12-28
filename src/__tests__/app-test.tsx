@@ -861,6 +861,30 @@ test('daily help: a home adds someone, the guard lets them in with one tap, and 
   await screen.unmount();
 });
 
+test('who came to my home: visitors and daily help by day, and only for people who live there', async () => {
+  await signIn('9800000001');
+  expect(screen.getByText('B-402, Green View')).toBeTruthy();
+  await tap('See who it is');
+  await tap('Let Arun in');
+  await tap('Done');
+  await tap('Who came to my home');
+  expect(screen).toHavePathname('/who-came');
+  expect(screen.getByText(/Only people who live in B-402 see this list/)).toBeTruthy();
+  expect(screen.getAllByRole('heading').slice(1, 4).map((h) => h.props.children)).toEqual(['Today', 'Yesterday', 'Monday, 21 December']);
+  expect(screen.getByText('Arun, Repair')).toBeTruthy();
+  expect(screen.getByText('Came 9:00 in the morning')).toBeTruthy();
+  expect(screen.getByText('6:10 in the evening to 9:40 in the evening')).toBeTruthy();
+  expect(screen.getByText('Did not come in')).toBeTruthy();
+  expect(screen.getByText('Left at the gate')).toBeTruthy();
+  expect(screen.getAllByText('Lakshmi, House help').length).toBeLessThan(8);
+  expect(screen.queryByText(/No one answered/)).toBeNull(); // Nine days ago.
+  await tap('See older days');
+  expect(screen.getByText('No one answered. They did not come in.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'See older days' })).toBeNull();
+  await tap('Go back');
+  expect(screen).toHavePathname('/home');
+});
+
 test('daily help: the days they came, and taking them off the list', async () => {
   await signIn('9800000001');
   await visit('/helper?id=h3'); // Another flat's.
@@ -1583,7 +1607,7 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   const look = () => read(screen.toJSON());
   // Names, flats, and the language question, which is always asked in all four languages.
   const society = newSetup().people.map((p) => p.name).join('|');
-  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Mina|Supabase|Google|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
+  const names = new RegExp(`Choose your language|No water on[^…]*(?:…|before\\.)|Block A, ground floor|Block C, sixth floor|Block B, lift room|Terrace, Block A|Basement|Block B, third floor stairs|Palm Court|palmcourt@bank|${society}|Sarah|Anita|Arun|Ramesh|Bikram|Priya|Dipak|Meera|Kabir|Rina|Omar|Tapan|Nilima|Lakshmi|Jonali|Ajoy|Jatin|Bipul|Green View|Mina|Supabase|Google|Nestly|Mr Das|WhatsApp|UPI ID|UPI|GV-|PC-|English|Language|[ABC]-\\d+|\\b[ABC]\\b`, 'g');
   const t = await signIn('9800000001', language);
   look();
   await tap(t('See who it is'));
@@ -1630,6 +1654,10 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   look();
   await pass(1);
   await tap(t('Yes, take them off'));
+  look();
+  await visit('/who-came');
+  look();
+  await tap(t('See older days'));
   look();
   await visit('/helpers');
   look();

@@ -1964,6 +1964,41 @@ describe('setting up a new society', () => {
   });
 });
 
+test('who came to my home: read when it opens, with what became of each', async () => {
+  const ago = (days: number, hour: number) => new Date(new Date().setHours(hour, 0, 0, 0) - days * 86_400_000).toISOString();
+  const visit = (id: string, name: string, logged_at: string, answer: string | null, left_at: string | null = null) => ({ id, flat_id: 'f1', name, reason: 'Guest', logged_at, answer, left_at });
+  Object.assign(state.tables, {
+    visits: [visit('a', 'Priya', ago(1, 9), 'in', ago(1, 11)), visit('b', 'Dipak', ago(2, 9), null), visit('c', 'Old', ago(95, 9), 'in'), { ...visit('d', 'Stranger', ago(1, 9), 'in'), flat_id: 'f2' }],
+    helper_homes: [{ id: 'h', helper_id: 'p1', flat_id: 'f1', name: 'Lakshmi', kind: 'Cook', ended_at: null, helpers: { phone: '9800000301' } }],
+    helper_visits: [{ id: 'hv', helper_id: 'p1', came_at: ago(1, 7), left_at: null }],
+  });
+  await signIn('9800000001');
+  state.down = true;
+  await tap('Who came to my home');
+  expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+  state.down = false;
+  await tap('Try again');
+  await act(async () => {});
+  expect(screen.getByText('9:00 in the morning to 11:00 in the morning')).toBeTruthy();
+  expect(screen.getByText('No answer was written down.')).toBeTruthy();
+  expect(screen.getByText('Lakshmi, Cook')).toBeTruthy();
+  expect(screen.getByText('Daily help may have gone to other homes too.')).toBeTruthy();
+  for (const hidden of [/^Old/, /^Stranger/]) expect(screen.queryByText(hidden)).toBeNull();
+});
+
+test('who came to my home: nobody yet, and not for an owner who lives elsewhere', async () => {
+  await signIn('9800000001');
+  await tap('Who came to my home');
+  await act(async () => {});
+  expect(screen.getByText('Nobody has come yet.')).toBeTruthy();
+  await screen.unmount();
+  state.tables.residences[0].lives_here = false;
+  await signIn('9800000001');
+  expect(screen.queryByText('Who came to my home')).toBeNull();
+  await act(async () => router.push('/who-came'));
+  expect(screen).toHavePathname('/home');
+});
+
 test('daily help: added at home and sent once, then the days and their number are shown', async () => {
   await signIn('9800000001');
   await fireEvent.press(screen.getByText('Daily help'));

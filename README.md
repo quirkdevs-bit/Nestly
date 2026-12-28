@@ -45,6 +45,7 @@ The message code is always 123456.
 - **Community hall:** it starts off. Sign in as 9800000002, open Committee, Committee work, App settings, and turn it on. Then sign in as 9800000001 to ask for a day.
 - **Safety:** the same committee sign-in starts with one fire extinguisher past its date and one close to it.
 - **Something is broken:** report it as 9800000001, answer it as 9800000002 under Broken things, then sign back in to see the answer.
+- **Who came to my home:** as 9800000001 answer the visitor at the gate, then open it from the home page.
 - **Notices:** write one as 9800000002 under Committee work, then see it on the home page as 9800000001.
 - **Accounts for tenants:** sign in as 9800000005 and see that Society accounts is missing. Turn it on as 9800000002 under Committee work, App settings, then sign in as 9800000005 again.
 - **Moving in:** as 9800000002 open Committee work, People, Add a person. Put them in A-301, which owes ₹5,000, with any 10-digit number not used here. Sign in with that number to see what a new resident sees.
