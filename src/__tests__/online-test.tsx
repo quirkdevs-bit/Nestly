@@ -171,14 +171,20 @@ jest.mock('@/server', () => {
         const came = state.tables.helper_visits;
         if (name === 'add_helper') {
           if (state.tables.helper_homes.some((h) => h.flat_id === a.p_flat && !h.ended_at && (h.helpers as { phone: string }).phone === a.p_phone)) return { data: null, error: { message: 'already_listed' } };
-          state.tables.helper_homes.push({ id: `hh${state.tables.helper_homes.length}`, helper_id: `p${a.p_phone}`, flat_id: a.p_flat, name: a.p_name, kind: a.p_kind, ended_at: null, helpers: { phone: a.p_phone }, flats: { name: 'B-402' } });
+          state.tables.helper_homes.push({ id: `hh${state.tables.helper_homes.length}`, helper_id: `p${a.p_phone}`, flat_id: a.p_flat, name: a.p_name, kind: a.p_kind, works_here: null, ended_at: null, helpers: { phone: a.p_phone }, flats: { name: 'B-402' } });
         }
         if (name === 'end_helper') state.tables.helper_homes.find((h) => h.id === a.p_home)!.ended_at = at;
         if (name === 'helper_came') {
+          const theirs = state.tables.helper_homes.filter((h) => h.helper_id === a.p_helper);
+          for (const h of theirs) h.works_here ??= (a.p_said as Record<string, boolean>)[h.id as string] ?? null;
+          if (!theirs.some((h) => h.works_here)) return says(null);
           came.push({ id: `hv${came.length}`, helper_id: a.p_helper, came_at: at, left_at: null });
           return says(came[came.length - 1].id);
         }
-        if (name === 'undo_helper_came') came.splice(came.findIndex((v) => v.id === a.p_visit), 1);
+        if (name === 'undo_helper_came') {
+          if (a.p_visit) came.splice(came.findIndex((v) => v.id === a.p_visit), 1);
+          for (const h of state.tables.helper_homes) if ((a.p_homes as string[]).includes(h.id as string)) h.works_here = null;
+        }
         if (name === 'helper_left') came.find((v) => v.id === a.p_visit)!.left_at = a.p_left ? at : null;
         if (name === 'number_to_call') return says(state.toCall);
         if (name === 'use_guest_code') return says([{ result: state.codeResult, visit: null }]);
@@ -2247,7 +2253,7 @@ test('who came to my home: read when it opens, with what became of each', async 
   const visit = (id: string, name: string, logged_at: string, answer: string | null, left_at: string | null = null) => ({ id, flat_id: 'f1', name, reason: 'Guest', logged_at, answer, left_at });
   Object.assign(state.tables, {
     visits: [visit('a', 'Priya', ago(1, 9), 'in', ago(1, 11)), visit('b', 'Dipak', ago(2, 9), null), visit('c', 'Old', ago(95, 9), 'in'), { ...visit('d', 'Stranger', ago(1, 9), 'in'), flat_id: 'f2' }],
-    helper_homes: [{ id: 'h', helper_id: 'p1', flat_id: 'f1', name: 'Lakshmi', kind: 'Cook', ended_at: null, helpers: { phone: '9800000301' } }],
+    helper_homes: [{ id: 'h', helper_id: 'p1', flat_id: 'f1', name: 'Lakshmi', kind: 'Cook', works_here: true, ended_at: null, helpers: { phone: '9800000301' } }],
     helper_visits: [{ id: 'hv', helper_id: 'p1', came_at: ago(1, 7), left_at: null }],
   });
   await signIn('9800000001');
@@ -2298,6 +2304,9 @@ test('daily help: added at home and sent once, then the days and their number ar
   state.tables.helper_visits.push({ id: 'hv', helper_id: 'p9800000302', came_at: today, left_at: null });
   await fireEvent.press(screen.getByText('Jonali'));
   await act(async () => {});
+  expect(screen.getByText('When Jonali next comes, the guard asks them if they work for your home.')).toBeTruthy();
+  state.tables.helper_homes[0].works_here = true;
+  await act(async () => void (await jest.advanceTimersByTimeAsync(61_000)));
   expect(screen.getByText(/: came on 1 day$/)).toBeTruthy();
   const dial = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   await tap('Call Jonali');
@@ -2312,7 +2321,7 @@ test('daily help: added at home and sent once, then the days and their number ar
 });
 
 test('daily help at the gate: one tap in, one tap out, and nothing changes without the server', async () => {
-  const home = (helper: string, name: string, flat: string, ended_at: string | null = null) => ({ id: `${helper}${flat}`, helper_id: helper, flat_id: flat, name, kind: 'House help', ended_at, helpers: null, flats: { name: flat } });
+  const home = (helper: string, name: string, flat: string, ended_at: string | null = null) => ({ id: `${helper}${flat}`, helper_id: helper, flat_id: flat, name, kind: 'House help', works_here: true, ended_at, helpers: null, flats: { name: flat } });
   state.tables.helper_homes = [home('a', 'Lakshmi', 'B-402'), home('a', 'Lakshmi di', 'A-101'), home('b', 'Gone', 'C-204', new Date().toISOString())];
   await signIn('9800000003');
   await tap('Ramesh');
@@ -2329,7 +2338,7 @@ test('daily help at the gate: one tap in, one tap out, and nothing changes witho
   state.down = false;
   await later();
   await tap('Record that Lakshmi has come');
-  expect(state.calls.filter(([name]) => name === 'helper_came').at(-1)).toEqual(['helper_came', { p_entry: expect.any(String), p_helper: 'a' }]);
+  expect(state.calls.filter(([name]) => name === 'helper_came').at(-1)).toEqual(['helper_came', { p_entry: expect.any(String), p_helper: 'a', p_said: {} }]);
   await later();
   await tap('Undo');
   expect(state.tables.helper_visits).toEqual([]);
@@ -2347,8 +2356,74 @@ test('daily help at the gate: one tap in, one tap out, and nothing changes witho
   expect(screen.getByText('No flat has added anyone yet. Residents do this in their own app.')).toBeTruthy();
 });
 
+test('daily help at the gate: the first time, they are asked about each flat that added them', async () => {
+  const home = (flat: string, works_here: boolean | null) => ({ id: `h${flat}`, helper_id: 'a', flat_id: flat, name: 'Lakshmi', kind: 'Cook', works_here, ended_at: null, helpers: null, flats: { name: flat } });
+  state.tables.helper_homes = [home('B-402', null), home('A-101', null), home('C-204', false)];
+  await signIn('9800000003');
+  await tap('Ramesh');
+  await type('1234');
+  await tap('Start my shift');
+  await later();
+  await tap('Daily help');
+  expect(screen.getByText('Cook, B-402, A-101')).toBeTruthy();
+  await tap('Record that Lakshmi has come');
+  expect(screen.getByText('Ask them: do you work for B-402?')).toBeTruthy();
+  await later();
+  await tap('No, they do not');
+  expect(screen.getByText('Ask them: do you work for A-101?')).toBeTruthy();
+  expect(state.calls.some(([name]) => name === 'helper_came')).toBe(false); // Saved together.
+  await later();
+  state.down = true;
+  await tap('Yes, they do');
+  expect(screen.getByText(/can’t be reached/)).toBeTruthy();
+  expect(screen.getByText('Ask them: do you work for A-101?')).toBeTruthy();
+  state.down = false;
+  await later();
+  await tap('Yes, they do');
+  expect(state.calls.filter(([name]) => name === 'helper_came').at(-1)![1]).toMatchObject({ p_said: { 'hB-402': false, 'hA-101': true } });
+  expect(screen.getByText('Lakshmi has come in.')).toBeTruthy();
+  expect(screen.getByText(/^A-101, came/)).toBeTruthy();
+  await later();
+  await tap('Undo');
+  expect(state.calls.at(-1)).toEqual(['undo_helper_came', { p_visit: 'hv0', p_homes: ['hB-402', 'hA-101'] }]);
+  await later();
+  await tap('Record that Lakshmi has come');
+  for (let i = 0; i < 2; i++) {
+    await later();
+    await tap('No, they do not');
+  }
+  expect(screen.getByText('Lakshmi is not daily help here. Use New visitor.')).toBeTruthy();
+  expect(state.tables.helper_visits).toEqual([]);
+  await later();
+  await tap('Undo');
+  expect(button('Record that Lakshmi has come')).toBeTruthy();
+});
+
+test('daily help: a home sees that they said no, and must wait to add them again', async () => {
+  state.tables.helper_homes = [{ id: 'h1', helper_id: 'a', flat_id: 'f1', name: 'Lakshmi', kind: 'Cook', tell: false, works_here: false, ended_at: null, helpers: { phone: '9800000302' }, flats: { name: 'B-402' } }];
+  await signIn('9800000001');
+  await fireEvent.press(screen.getByText('Daily help'));
+  expect(screen.getByText('Said they do not work for you')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Lakshmi'));
+  await act(async () => {});
+  expect(screen.getByText('Lakshmi told the guard that they do not work for your home.')).toBeTruthy();
+  expect(screen.queryByText('Yes, tell us')).toBeNull();
+  await tap('Take them off my list');
+  await later();
+  await tap('Yes, take them off');
+  await later();
+  await fireEvent.press(screen.getByText('Daily help'));
+  await tap('Cook');
+  await fireEvent.changeText(screen.getByLabelText('Their name'), 'Lakshmi');
+  await tap('Next');
+  await type('9800000302');
+  state.refuse = { add_helper: 'said_no' };
+  await tap('Add them');
+  expect(screen.getByText(/You can add them again after 7 days/)).toBeTruthy();
+});
+
 test('daily help: a home that asked is told, a moment later so that a wrong tap can be taken back', async () => {
-  const home = (id: string, helper_id: string, name: string, tell: boolean) => ({ id, helper_id, flat_id: 'f1', name, kind: 'Cook', tell, ended_at: null, helpers: { phone: '9800000302' }, flats: { name: 'B-402' } });
+  const home = (id: string, helper_id: string, name: string, tell: boolean) => ({ id, helper_id, flat_id: 'f1', name, kind: 'Cook', tell, works_here: true, ended_at: null, helpers: { phone: '9800000302' }, flats: { name: 'B-402' } });
   state.tables.helper_homes = [home('h1', 'a', 'Lakshmi', true), home('h2', 'b', 'Jonali', false)];
   const told = () => state.calls.filter(([name]) => name === 'alert').map(([, args]) => args);
   const wait = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
@@ -2371,7 +2446,7 @@ test('daily help: a home that asked is told, a moment later so that a wrong tap 
 });
 
 test('daily help: messages are turned on by the home, and a tapped one opens home', async () => {
-  state.tables.helper_homes = [{ id: 'h1', helper_id: 'a', flat_id: 'f1', name: 'Lakshmi', kind: 'Cook', tell: false, ended_at: null, helpers: { phone: '9800000302' }, flats: { name: 'B-402' } }];
+  state.tables.helper_homes = [{ id: 'h1', helper_id: 'a', flat_id: 'f1', name: 'Lakshmi', kind: 'Cook', tell: false, works_here: true, ended_at: null, helpers: { phone: '9800000302' }, flats: { name: 'B-402' } }];
   await signIn('9800000001');
   await fireEvent.press(screen.getByText('Daily help'));
   await fireEvent.press(screen.getByText('Lakshmi'));

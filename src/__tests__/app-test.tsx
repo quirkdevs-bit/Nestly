@@ -1035,7 +1035,11 @@ test('daily help: a home adds someone, the guard lets them in with one tap, and 
   await type('9800000310');
   await tap('Add them');
   expect(screen).toHavePathname('/helpers');
-  expect(screen.getByText('The guard can now let Hari in.')).toBeTruthy();
+  expect(screen.getByText('Added. The guard asks Hari once, then lets them in.')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Hari'));
+  expect(screen.getByText('When Hari next comes, the guard asks them if they work for your home.')).toBeTruthy();
+  expect(screen.queryByText(/came on/)).toBeNull();
+  await tap('Go back');
   await act(async () => router.back());
   expect(screen).toHavePathname('/home'); // Back can't add them again.
   await visit('/me');
@@ -1051,12 +1055,22 @@ test('daily help: a home adds someone, the guard lets them in with one tap, and 
   expect(screen.getByText('House help, B-402, B-203')).toBeTruthy(); // One person, two homes, one row.
   expect(screen.queryByText(/9800000310/)).toBeNull();
   await tap('Record that Jonali has come'); // The wrong name.
-  expect(screen.getByText('Jonali has come in.')).toBeTruthy();
+  expect(screen.getByText('Ask them: do you work for A-301?')).toBeTruthy();
+  await tap('Go back');
+  expect(button('Record that Jonali has come')).toBeTruthy(); // Nothing was saved.
+  await pass(1);
+  await tap('Record that Jonali has come');
+  await pass(1);
+  await tap('No, they do not');
+  expect(screen.getByText('Jonali is not daily help here. Use New visitor.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Record that Jonali has come' })).toBeNull();
   await pass(1);
   await tap('Undo');
   expect(button('Record that Jonali has come')).toBeTruthy();
   await pass(1);
   await tap('Record that Hari has come');
+  await pass(1);
+  await tap('Yes, they do');
   await fireEvent.press(button('Record that Hari has left')); // A double tap.
   expect(button('Record that Hari has left')).toBeTruthy();
   await tap('Go back');
@@ -2240,6 +2254,12 @@ test.each(['as', 'bn', 'hi'] as const)('%s: no English is left on any screen', a
   look();
   await visit('/gate-helpers');
   look();
+  await tap(t('Record that {0} has come', 'Jonali'));
+  look();
+  await pass(1);
+  await tap(t('No, they do not'));
+  look();
+  await pass(1);
   await tap(t('Record that {0} has come', 'Lakshmi'));
   look();
   await visit('/gate');

@@ -49,6 +49,7 @@ The message code is always 123456.
 - **Who came to my home:** as 9800000001 answer the visitor at the gate, then open it from the home page.
 - **A delivery or cab is coming:** as 9800000001 open I am expecting someone. On made-up data the gate only knows C-204's: as 9800000003 log a Swiggy delivery for C-204 and the answer is there at once.
 - **Water:** as 9800000003 tap Water has come, then sign in as 9800000001 and open Water on the home page. The usual times are changed as 9800000002, under Committee work, Water.
+- **A helper who is new to a flat:** as 9800000003 open Daily help and tap Came for Jonali. The guard first asks her whether she works for A-301.
 - **Messages about daily help:** as 9800000001 open Daily help, then Lakshmi. Real messages need the online app on a phone.
 - **Notices:** write one as 9800000002 under Committee work, then see it on the home page as 9800000001.
 - **Accounts for tenants:** sign in as 9800000005 and see that Society accounts is missing. Turn it on as 9800000002 under Committee work, App settings, then sign in as 9800000005 again.

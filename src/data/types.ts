@@ -89,14 +89,16 @@ export type Expected = { id: string; reason: 'Delivery' | 'Cab'; company: Compan
 
 export type HelperKind = 'House help' | 'Cook' | 'Driver' | 'Child care' | 'Nursing care' | 'Car cleaning' | 'Milk or newspaper' | 'Something else';
 /** Someone who comes to a flat most days. `id` is this flat's entry; `helperId` is the person, who may work for more flats. */
-export type Helper = { id: string; helperId: string; name: string; phone: string; kind: HelperKind; cameToday: boolean; /** This home gets a message when they come and when they leave. */ tell: boolean };
+export type Helper = { id: string; helperId: string; name: string; phone: string; kind: HelperKind; cameToday: boolean; /** What they said when the guard asked if they work here. Null until then. */ worksHere: boolean | null; /** This home gets a message when they come and when they leave. */ tell: boolean };
 /** Someone who came for a home, a visitor or daily help. `answer` is null when none was written down. */
 export type Arrival = Omit<Why, 'reason'> & { id: string; name: string; why: Reason | HelperKind; came: string; left: string | null; answer: FlatAnswer['result'] | null };
 export type ArrivalDay = { date: string; arrivals: Arrival[] };
 export type HelperTime = { came: string; /** Null while inside, or when the guard forgot. */ left: string | null };
 export type HelperDay = { date: string; times: HelperTime[] };
+/** What a helper answered at the gate: do they work for the flat with this entry? */
+export type HelperSaid = Record<string, boolean>;
 /** A helper as the guard sees them. */
-export type GateHelper = { helperId: string; name: string; kind: HelperKind; flats: string[]; /** A home wants a message about them. */ tell: boolean; inside: { visit: string; came: string } | null };
+export type GateHelper = { helperId: string; name: string; kind: HelperKind; flats: string[]; /** Flats that they have not been asked about yet, by the entry on that flat's list. */ ask: { id: string; flat: string }[]; /** A home wants a message about them. */ tell: boolean; inside: { visit: string; came: string } | null };
 
 /** What one flat sees on its home screen. Never holds another flat's data. */
 export type HomeData = {
@@ -320,9 +322,10 @@ export type GateWork = {
   /** Everyone who comes most days. Null until it has been read. */
   helpers: GateHelper[] | null;
   readHelpers: () => void;
-  /** The entry's id, for Undo. `gone`: no flat has them on its list any more. */
-  helperCame: (helperId: string) => Promise<{ id: string } | 'gone' | 'away'>;
-  undoCame: (visit: string) => Promise<boolean>;
+  /** With what they said about each flat in `ask`. Gives the entry's id, for Undo. `none`: they work for no flat, so they are not let in. `gone`: no flat has them on its list any more. */
+  helperCame: (helperId: string, said: HelperSaid) => Promise<{ id: string } | 'none' | 'gone' | 'away'>;
+  /** Also takes back what they said then. No visit after `none`. */
+  undoCame: (visit: string | null, said: HelperSaid) => Promise<boolean>;
   helperLeft: (visit: string, left: boolean) => Promise<boolean>;
   /** Null until it has been read. */
   water: Water | null;

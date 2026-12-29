@@ -29,7 +29,7 @@ export default function HelperScreen() {
 function HelperPage({ helper, ending, setEnding }: { helper: Helper; ending: boolean; setEnding: (on: boolean) => void }) {
   const { t, day, month, clock } = useLanguage();
   const { helperWork, alerts } = useSession();
-  const { id, helperId, name, kind, cameToday, tell } = helper;
+  const { id, helperId, name, kind, cameToday, tell, worksHere } = helper;
   const call = useCall();
   const show = useMessage();
   const once = useOnce();
@@ -39,7 +39,7 @@ function HelperPage({ helper, ending, setEnding }: { helper: Helper; ending: boo
   const [turning, setTurning] = useState(false);
   // Asked again when they come while this is open.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { loaded, again } = useLoaded(useCallback(() => helperWork.days({ id, helperId }), [id, helperId, cameToday]));
+  const { loaded, again } = useLoaded(useCallback(() => helperWork.days({ id, helperId }), [id, helperId, cameToday, worksHere]));
 
   if (asking) {
     const keep = () => {
@@ -75,6 +75,31 @@ function HelperPage({ helper, ending, setEnding }: { helper: Helper; ending: boo
     );
   }
 
+  if (!worksHere)
+    return (
+      <Screen
+        footer={
+          <Footer>
+            <Button label={t('Call {0}', name)} onPress={() => call(helper)} />
+            <Button kind="other" label={t(worksHere === null ? 'They no longer come' : 'Take them off my list')} onPress={once(() => setAsking(true))} />
+          </Footer>
+        }>
+        <BackButton onPress={goBack} />
+        <Heading>{name}</Heading>
+        <Body>{t(kind)}</Body>
+        {worksHere === null ? (
+          <>
+            <Body style={styles.large}>{t('When {0} next comes, the guard asks them if they work for your home.', name)}</Body>
+            <Body>{t('After they say yes, you see the days they come, and the guard lets them in without asking you.')}</Body>
+          </>
+        ) : (
+          <>
+            <Body style={styles.large}>{t('{0} told the guard that they do not work for your home.', name)}</Body>
+            <Body>{t('The guard will ask you before letting them in. If this is wrong, talk to them, and take them off your list. You can add them again after 7 days.')}</Body>
+          </>
+        )}
+      </Screen>
+    );
   if (loaded === 'away') return <NoAnswer onTryAgain={again} />;
   const turn = once(async () => {
     if (turning) return;

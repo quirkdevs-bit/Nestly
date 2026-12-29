@@ -325,6 +325,8 @@ Steps 1, 2 and 3 can overlap. Registering a business, DLT and store accounts inv
 
 **Daily help (27 December 2026):** after comparing Nestly with MyGate. A flat adds its maid, cook, driver or nurse once; the guard then lets them in with one tap, and the flat sees which days they came. The committee does not see who works for whom. Not built: wages and days off. Messages on arrival came on 28 December 2026.
 
+**The helper says yes first (on the project since 29 December 2026):** knowing a phone number was enough to see when someone comes and goes. Now the guard asks a new helper once whether they work for that flat, and the flat sees nothing until they say yes. After a no, the flat waits 7 days before it can add them again.
+
 **Leave it at the gate (27 December 2026):** a third answer for deliveries. The guard keeps the parcel until the flat collects it; the guard ticks it off, or the flat does. Not built: reminders and parcel photos.
 
 **Emergency button (27 December 2026):** on every resident's home. It opens large buttons for the guard, a family member they chose and 112, and works without internet once they have signed in. It only makes phone calls: no alarm at the gate.

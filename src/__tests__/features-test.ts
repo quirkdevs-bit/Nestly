@@ -329,8 +329,8 @@ test('daily help: a night shift is one day, a search needs no dash, and a forgot
     { date: '2026-12-01', times: [{ came: '2026-12-01T20:00', left: '2026-12-02T06:00' }] },
   ]);
   const now = at('2026-12-02T09:00');
-  const help = helperCame(newHelp(now), '9800000301', now);
-  expect(helperCame(help, '9800000301', now + 1)).toBe(help); // Inside already.
+  const help = helperCame(newHelp(now), '9800000301', {}, now);
+  expect(helperCame(help, '9800000301', {}, now + 1)).toBe(help); // Inside already.
   const list = helpersAtGate(help, now);
   for (const words of ['402', 'b402', 'B-402', 'laksh', 'B 203']) expect(findHelpers(list, words).map((h) => h.name)).toEqual(['Lakshmi']);
   expect(list.map((h) => !!h.inside)).toEqual([false, true]);

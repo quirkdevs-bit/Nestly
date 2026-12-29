@@ -152,8 +152,8 @@ export type SessionValue = Session & {
   /** People who come to this flat most days. */
   helpers: Helper[];
   helperWork: {
-    /** `taken`: this flat has that number already. */
-    add: (helper: Pick<Helper, 'name' | 'phone' | 'kind'>) => Promise<'saved' | 'taken' | 'many' | 'away'>;
+    /** `taken`: this flat has that number already. `no`: they said lately that they don't work here. */
+    add: (helper: Pick<Helper, 'name' | 'phone' | 'kind'>) => Promise<'saved' | 'taken' | 'many' | 'no' | 'away'>;
     /** `taken`: someone else at home was first. */
     end: (id: string) => Promise<'saved' | 'taken' | 'away'>;
     /** Messages to this home when they come and leave. False when it could not be saved. */
@@ -412,13 +412,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         },
         helpers: helpersAtGate(help),
         readHelpers: nothing,
-        helperCame: async (id) => {
-          const next = helperCame(help, id);
+        helperCame: async (id, said) => {
+          const next = helperCame(help, id, said);
           setHelp(next);
-          return { id: next.entries.findLast((e) => e.helperId === id)!.id };
+          const works = next.homes.some((h) => h.helperId === id && h.worksHere);
+          return works ? { id: next.entries.findLast((e) => e.helperId === id)!.id } : 'none';
         },
-        undoCame: async (id) => {
-          setHelp((h) => undoCame(h, id));
+        undoCame: async (id, said) => {
+          setHelp((h) => undoCame(h, id, said));
           return true;
         },
         helperLeft: async (id, left) => {

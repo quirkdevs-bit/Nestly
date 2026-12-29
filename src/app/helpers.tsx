@@ -22,8 +22,8 @@ export default function HelpersScreen() {
       <Heading>{t('Daily help')}</Heading>
       <Body>{t('The guard lets them in without asking you each time.')}</Body>
       <View>
-        {helpers.map(({ id, name, kind, cameToday }) => (
-          <ListRow key={id} label={name} note={cameToday ? t('{0}, {1}', t(kind), t('Came today')) : t(kind)} onPress={() => router.push({ pathname: '/helper', params: { id } })} />
+        {helpers.map(({ id, name, kind, cameToday, worksHere }) => (
+          <ListRow key={id} label={name} note={worksHere === null ? t('The guard has not asked them yet') : !worksHere ? t('Said they do not work for you') : cameToday ? t('{0}, {1}', t(kind), t('Came today')) : t(kind)} onPress={() => router.push({ pathname: '/helper', params: { id } })} />
         ))}
       </View>
     </Screen>

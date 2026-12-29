@@ -30,7 +30,9 @@ let entry = 0;
 const visit = async (to = 'A-102', name = 'Arun') => call('gate', 'log_visit', `00000000-0000-4000-8000-${String(++entry).padStart(12, '0')}`, await flat(to), name, '9811111111', 'Repair');
 const helper = async (who, home = 'A-102', name = 'Lakshmi', phone = '9822222222') => call(who, 'add_helper', await flat(home), name, phone, 'House help');
 const helperId = (phone = '9822222222') => one('select id from public.helpers where phone = $1', [phone]);
-const helperCame = async (phone) => call('gate', 'helper_came', `00000000-0000-4000-9000-${String(++entry).padStart(12, '0')}`, await helperId(phone));
+const cameSaying = async (said, phone) => call('gate', 'helper_came', `00000000-0000-4000-9000-${String(++entry).padStart(12, '0')}`, await helperId(phone), JSON.stringify(said));
+/** They say yes to every flat that has not been asked about. */
+const helperCame = async (phone) => cameSaying(Object.fromEntries((await root('select id from public.helper_homes where helper_id = $1 and works_here is null', [await helperId(phone)])).map((h) => [h.id, true])), phone);
 const expect = async (who, reason, company, plate, answer, to = 'A-102') => call(who, 'expect_visit', await flat(to), reason, company, plate, answer);
 const log = async (reason, company, plate, to = 'A-102') => call('gate', 'log_visit', `00000000-0000-4000-8000-${String(++entry).padStart(12, '0')}`, await flat(to), 'Ajoy', '9811111111', reason, company, plate);
 /** As the part of the server that sends alerts. */
@@ -1057,6 +1059,55 @@ rule('Daily help: a flat adds them, the guard lets them in, and only their flats
   await call('bimal', 'end_helper', home);
   assert.deepEqual([await count('rekha', 'helpers'), await count('rekha', 'helper_visits'), await count('tapan', 'helper_visits')], [0, 0, 1]);
   await helperCame(); // Still works for A-103.
+});
+
+rule('Daily help: a flat sees nothing until the helper has said at the gate that they work there', async () => {
+  const home = await helper('rekha');
+  await startShift();
+  await helperCame();
+  // Tapan knows her number and puts her on his list.
+  const other = await helper('tapan', 'A-103', 'Lakshmi di');
+  await call('tapan', 'set_helper_tell', other, true);
+  await root(`insert into private.alert_phones (token, person_id, language, saved_at) values ('phone-of-tapan-1234567890', $1, 'en', now())`, [await person('tapan')]);
+  const sees = async (who) => [await count(who, 'helper_homes'), await count(who, 'helpers'), await count(who, 'helper_visits')];
+  assert.deepEqual([await sees('tapan'), await sees('rekha')], [[1, 1, 0], [1, 1, 1]]);
+  await at('2026-12-11T09:00');
+  const quiet = await cameSaying({}); // The guard didn't ask, so she comes in for A-102 only.
+  assert.deepEqual([await sees('tapan'), (await server('select * from public.take_helper_alerts($1)', [quiet])).length], [[1, 1, 0], 0]);
+  await call('gate', 'helper_left', quiet, true);
+
+  await at('2026-12-12T09:00');
+  const came = await cameSaying({ [other]: false, [home]: false }); // A flat that was asked about is not asked again.
+  assert.ok(came);
+  assert.deepEqual((await as('tapan', 'select works_here from public.helper_homes')).map((h) => h.works_here), [false]);
+  assert.deepEqual([await sees('tapan'), await count('rekha', 'helper_visits')], [[1, 1, 0], 3]);
+  // The wrong button: the visit and the answer go together.
+  await call('gate', 'undo_helper_came', came, [other]);
+  assert.equal(await one('select works_here from public.helper_homes where id = $1', [other]), null);
+  assert.equal(await one('select works_here from public.helper_homes where id = $1', [home]), true);
+  await cameSaying({ [other]: false });
+
+  // Taking her off and adding her again would tell him each day whether she came.
+  await call('tapan', 'end_helper', other);
+  await refused(helper('tapan', 'A-103'), /said_no/);
+  await at('2026-12-19T10:00');
+  const third = await helper('tapan', 'A-103');
+  await cameSaying({ [third]: true });
+  assert.equal(await count('tapan', 'helper_visits'), 1); // From her yes on, not the days before it.
+  for (const who of ['rekha', 'tapan']) await refused(call(who, 'helper_came', '00000000-0000-4000-9000-888888888888', await helperId(), JSON.stringify({ [third]: true })), /no_shift/);
+});
+
+rule('Daily help: someone who works for no flat is not let in as daily help', async () => {
+  const home = await helper('rekha');
+  await startShift();
+  await refused(cameSaying({}), /no_such_helper/); // An older gate app does not ask.
+  assert.equal(await cameSaying({ [home]: false }), null);
+  assert.equal(await one('select count(*)::int from public.helper_visits'), 0);
+  await call('gate', 'undo_helper_came', null, [home]);
+  await refused(call('gate', 'undo_helper_came', null, []), /no_such_visit/);
+  await cameSaying({ [home]: true });
+  await at('2026-12-10T12:00');
+  await refused(call('gate', 'undo_helper_came', null, [home]), /no_such_visit/); // More than an hour ago.
 });
 
 rule('A home sees its own visitors for 90 days', async () => {

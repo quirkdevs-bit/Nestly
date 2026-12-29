@@ -30,8 +30,9 @@ export default function HelperPhoneScreen() {
     setBusy(false);
     if (saved === 'taken') return setProblem(t('This number is already on your list.'));
     if (saved === 'many') return setProblem(t('Your list is full. Take someone off it first.'));
+    if (saved === 'no') return setProblem(t('They told the guard that they do not work for your home. You can add them again after 7 days.'));
     if (saved === 'away') return setProblem(t('Nestly can’t be reached. Check the internet and try again.'));
-    show(t('The guard can now let {0} in.', name));
+    show(t('Added. The guard asks {0} once, then lets them in.', name));
     // Leaves only home behind this, so Back can't return here and add them again.
     router.dismissTo('/home');
     router.push('/helpers');

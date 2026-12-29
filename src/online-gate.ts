@@ -158,14 +158,14 @@ export function useOnlineGate(gate: Gate | null, flatIds: Record<string, string>
       },
       helpers,
       readHelpers,
-      helperCame: async (helperId) => {
-        const result = await helperCame(newEntry(), helperId);
+      helperCame: async (helperId, said) => {
+        const result = await helperCame(newEntry(), helperId, said);
         if (typeof result === 'object' && helpers?.find((h) => h.helperId === helperId)?.tell) setTimeout(() => alertHelper(result.id), UNDO_MS);
         if (result !== 'away') await readHelpers();
         return result;
       },
-      undoCame: async (id) => {
-        const saved = await undoCame(id);
+      undoCame: async (id, said) => {
+        const saved = await undoCame(id, said);
         await readHelpers();
         return saved;
       },
